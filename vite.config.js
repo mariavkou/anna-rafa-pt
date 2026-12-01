@@ -12,5 +12,5 @@ export default defineConfig({
       input: { main: "index.html", bookings: "bookings.html", admin: "admin.html" },
     },
   },
-  base: "/", // <-- Make sure this matches your exact GitHub repo name!
+  base: "/", 
 })

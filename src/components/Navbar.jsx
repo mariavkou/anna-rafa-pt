@@ -6,7 +6,7 @@ export default function Navbar({ homePage = "" }) {
   return (
     <header onClick={handleSectionNavigation}>
       <a className="brand" href={`${homePage}#top`} onClick={() => setIsOpen(false)}>
-        ANNA RAFAILIDOU<small>PERSONAL TRAINING · CORRECTIVE EXERCISE</small>
+        ANNA RAFAILIDOU<small>PERSONAL TRAINING · CORRECTIVE EXERCISE NASM</small>
       </a>
       <button className="menu" type="button" aria-label={isOpen ? "Close navigation" : "Open navigation"}
         aria-controls="main-navigation" aria-expanded={isOpen} onClick={() => setIsOpen(!isOpen)}>
