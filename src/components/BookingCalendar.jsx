@@ -9,7 +9,7 @@ const empty = {products:[],slots:[],packages:[],bookings:[],profiles:[]};
 export default function BookingCalendar({trainingType='online',initialTab='personal'}) {
   const [data,setData]=useState(empty),[user,setUser]=useState(api.currentUser()),[loading,setLoading]=useState(true);
   const [format,setFormat]=useState(initialTab==='group'?'group':trainingType==='in-person'?'person':'online');
-  const [packageId,setPackageId]=useState(''),[chosen,setChosen]=useState([]),[week,setWeek]=useState(monday());
+  const [packageId,setPackageId]=useState(''),[selectedProductId,setSelectedProductId]=useState(''),[chosen,setChosen]=useState([]),[week,setWeek]=useState(monday());
   const [busy,setBusy]=useState(false),[notice,setNotice]=useState(''),[error,setError]=useState('');
   const [cancelTarget,setCancelTarget]=useState(null);
   const profile=data.profiles.find(p=>p.id===user?.id);
@@ -20,7 +20,8 @@ export default function BookingCalendar({trainingType='online',initialTab='perso
   const ownPackages=data.packages.filter(p=>p.customer_id===customerId);
   const packages=ownPackages.filter(p=>product(p.product_id)?.kind===format);
   const selectedPackage=packages.find(p=>p.id===packageId);
-  const selectedProduct=product(selectedPackage?.product_id);
+  const offers=data.products.filter(p=>p.kind===format);
+  const selectedProduct=product(selectedPackage?.product_id)||offers.find(p=>p.id===selectedProductId)||offers[0];
   const active=availableCredits(selectedPackage);
   const weekDays=Array.from({length:7},(_,i)=>addDays(week,i));
   const weeklySlots=data.slots.filter(s=>weekDays.includes(dayKey(s.starts_at)));
@@ -32,9 +33,27 @@ export default function BookingCalendar({trainingType='online',initialTab='perso
     load();const interval=setInterval(load,15000);window.addEventListener('focus',load);
     return()=>{alive=false;clearInterval(interval);window.removeEventListener('focus',load);};
   },[]);
+  useEffect(()=>{
+    if(loading||busy||!offers.length||selectedPackage)return;
+    let alive=true;
+    // Reuse owned credits before proposing a new package. Merely viewing the
+    // live page never creates a package request or grants credits.
+    const owned=packages.find(p=>availableCredits(p)&&(!selectedProductId||p.product_id===selectedProductId));
+    const id=selectedProductId||owned?.product_id||offers[0].id;
+    setSelectedProductId(id);
+    const existing=owned||packages.find(p=>p.product_id===id&&p.status==='pending');
+    if(existing){setPackageId(existing.id);return;}
+    if(!api.isLive){
+      api.selectPackage(id).then(async selected=>{
+        const next=await api.snapshot();
+        if(alive){setData(next);setPackageId(selected);}
+      }).catch(e=>{if(alive)setError(e.message);});
+    }
+    return()=>{alive=false;};
+  },[loading,busy,format,customerId,selectedProductId,packageId,data.products,data.packages]);
   async function run(action){setBusy(true);setError('');setNotice('');try{await action();}catch(e){setError(e.message);try{await refresh();}catch{/* Keep the original action error visible. */}}finally{setBusy(false);}}
-  function changeFormat(next){setFormat(next);setPackageId('');setChosen([]);setNotice('');}
-  async function choosePackage(id){await run(async()=>{const selected=await api.selectPackage(id);await refresh();setPackageId(selected);setChosen([]);setNotice(api.isLive?'Package selected. Anna will activate a new package before you can confirm bookings.':'Preview package ready. Choose one or more dates below.');});}
+  function changeFormat(next){setFormat(next);setPackageId('');setSelectedProductId('');setChosen([]);setNotice('');}
+  async function choosePackage(id){await run(async()=>{const selected=await api.selectPackage(id);await refresh();setSelectedProductId(id);setPackageId(selected);setChosen([]);setNotice(api.isLive?'Package selected. Anna will activate a new package before you can confirm bookings.':'Preview package ready. Choose one or more dates below.');});}
   function toggleDate(s){
     if(chosen.includes(s.id)){setChosen(chosen.filter(id=>id!==s.id));return;}
     if(!active){setError('Choose an active package first. New live packages need Anna’s activation.');return;}
@@ -50,8 +69,8 @@ export default function BookingCalendar({trainingType='online',initialTab='perso
   return <div className="booking-calendar calendar-app">
     <div className="mode-note">{api.isLive?'Bookings · Payments are not enabled. New packages are activated by Anna.':'LOCAL PREVIEW · Example availability. Saved only in this browser; no real booking or payment.'}</div>
     {!api.isLive&&<p className="status-note">Anna’s tools are on a separate page: <a href="./admin.html">Open admin preview</a>.</p>}
-    {api.isLive&&!user&&<AccountForm busy={busy} onSubmit={(values)=>run(async()=>{const signed=await api.authenticate(values.email,values.password,values.signup,values.name);setUser(api.currentUser());await refresh();setNotice(signed?'Signed in. Choose your package below.':'Check your email to confirm your account, then sign in here.');})}/>}
-    {api.isLive&&user&&<div className="calendar-toolbar"><span>Signed in as {profile?.name||user.email}</span><button className="btn" disabled={busy} onClick={()=>run(async()=>{await api.signOut();setUser(null);setPackageId('');setChosen([]);await refresh();})}>Sign out</button></div>}
+    {api.isLive&&!user&&<AccountForm busy={busy} onSubmit={(values)=>run(async()=>{const signed=await api.authenticate(values.email,values.password,values.signup,values.name);setUser(api.currentUser());setPackageId('');setSelectedProductId('');await refresh();setNotice(signed?'Signed in. Choose your package below.':'Check your email to confirm your account, then sign in here.');})}/>}
+    {api.isLive&&user&&<div className="calendar-toolbar"><span>Signed in as {profile?.name||user.email}</span><button className="btn" disabled={busy} onClick={()=>run(async()=>{await api.signOut();setUser(null);setPackageId('');setSelectedProductId('');setChosen([]);await refresh();})}>Sign out</button></div>}
 
     {error&&<div className="message warn" role="alert">{error}</div>}
     {notice&&<div className="status-note" role="status">{notice}</div>}
@@ -62,19 +81,19 @@ export default function BookingCalendar({trainingType='online',initialTab='perso
         <p>Choose a format and package first, then select the dates that suit you. You can book your sessions together or return later for the remaining dates.</p>
         <fieldset className="format-choices"><legend className="visually-hidden">Training format</legend>{FORMATS.map(f=><label key={f.id} className="format-choice"><input type="radio" name="booking-format" checked={format===f.id} onChange={()=>changeFormat(f.id)}/><span><strong>{f.label}</strong><small>{f.detail}</small></span></label>)}</fieldset>
         <h3>Choose your package</h3>
-        {packages.length>0&&<div className="existing-packages"><h4>Your packages</h4>{packages.map(p=><button key={p.id} disabled={busy||p.status==='active'&&!availableCredits(p)} className={`package-option ${p.id===packageId?'selected':''}`} aria-pressed={p.id===packageId} onClick={()=>{setPackageId(p.id);setChosen([]);}}>{productLabel(product(p.product_id))} · {p.status==='pending'?'Awaiting Anna’s activation':`${p.remaining} remaining`}{p.expires_at?` · valid until ${prettyDate(p.expires_at)}`:''}</button>)}</div>}
-        <div className="package-choices">{data.products.filter(p=>p.kind===format).map(p=><article className={`smallcard ${selectedPackage?.product_id===p.id?'selected':''}`} key={p.id}>
+        {packages.length>0&&<div className="existing-packages"><h4>Your packages</h4>{packages.map(p=><button key={p.id} disabled={busy||p.status==='active'&&!availableCredits(p)} className={`package-option ${p.id===packageId?'selected':''}`} aria-pressed={p.id===packageId} onClick={()=>{setPackageId(p.id);setSelectedProductId(p.product_id);setChosen([]);}}>{productLabel(product(p.product_id))} · {p.status==='pending'?'Awaiting Anna’s activation':`${p.remaining} remaining`}{p.expires_at?` · valid until ${prettyDate(p.expires_at)}`:''}</button>)}</div>}
+        <div className="package-choices">{offers.map(p=><article className={`smallcard ${selectedProduct?.id===p.id?'selected':''}`} key={p.id}>
           <span className="pill">{productLabel(p)}</span><strong>{money(p.price)}</strong><p>{p.id==='online-10-member'?'For existing Online Group members. Anna confirms eligibility before activation.':p.validity_months?`Valid ${p.validity_months} months from activation`:'Package terms confirmed with Anna'}{format==='duo'?' · Total for both participants':''}</p>
-          <button className="btn primary" disabled={busy||(api.isLive&&!user)} onClick={()=>choosePackage(p.id)}>{selectedPackage?.product_id===p.id?'Selected':api.isLive?'Select package':'Select preview package'}</button>
+          <button className="btn primary" disabled={busy||(api.isLive&&!user)} onClick={()=>choosePackage(p.id)}>{selectedPackage?.product_id===p.id?'Selected':api.isLive?selectedProduct?.id===p.id?'Request activation':'Select package':'Select preview package'}</button>
         </article>)}</div>
-        {api.isLive&&!user&&<p className="status-note">Sign in or create an account above to select your package.</p>}
+        {api.isLive&&!user&&<p className="status-note">The first package is preselected. Sign in or create an account to request activation or use your existing package.</p>}
         {format==='online'&&<p className="status-note">Existing Online Group members attending at least twice weekly may qualify for the 10-session Online Personal package at CHF 750. Select the Group Members package above; Anna will confirm eligibility before activating it.</p>}
         {(format==='person'||format==='duo')&&<p className="status-note">Private gym or studio training is arranged individually, with pricing upon request depending on location and studio fees. Travel fees may apply outside Thalwil and nearby areas.</p>}
         {format==='group'&&<p className="status-note">Greek-speaking classes · up to 6 people. One reservation uses one class. All times are in Switzerland local time.</p>}
       </section>
       <section className="panel" aria-labelledby="choose-dates">
         <h2 id="choose-dates">2. Choose your dates</h2>
-        {!selectedPackage?<p className="status-note">Select a package above to unlock the calendar.</p>:<p className="status-note">{selectedPackage.status==='pending'?'Your package is awaiting activation by Anna. You can browse availability; date selection unlocks after activation.':`${selectedPackage.remaining} sessions remaining · ${chosen.length} selected. You do not have to book them all at once.`}</p>}
+        {!selectedPackage?<p className="status-note">The selected package needs activation. Use “Request activation” above; Anna will activate it before dates can be booked.</p>:<p className="status-note">{selectedPackage.status==='pending'?'Your package is awaiting activation by Anna. You can browse availability; date selection unlocks after activation.':`${selectedPackage.remaining} sessions remaining · ${chosen.length} selected. You do not have to book them all at once.`}</p>}
         <WeekNavigation week={week} setWeek={setWeek}/>
         <div className="calendar-scroll"><div className="date-grid">{weekDays.map(day=><div className="calendar-day" key={day}><h3>{prettyDate(`${day}T12:00Z`)}</h3>{weeklySlots.filter(s=>dayKey(s.starts_at)===day&&(format==='group'?s.kind==='group':s.kind==='personal')).map(s=>{
           const own=data.bookings.some(b=>b.slot_id===s.id&&b.customer_id===customerId&&holdsSlot(b.status));

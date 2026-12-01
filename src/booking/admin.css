@@ -8,7 +8,7 @@
 .admin-app .admin-stats strong{display:block;font-size:28px;font-weight:500;color:#405137;margin-bottom:5px}
 .admin-app .admin-editor{border-color:#89967d;box-shadow:0 2px 12px rgb(40 60 30 / 6%);scroll-margin-top:20px}
 .admin-app .booking-status{display:inline-block;font-size:13px;padding:4px 9px;border-radius:20px;background:#e9ebe3;color:#405137;margin-top:8px;text-transform:capitalize}
-.admin-app .booking-status.pending{background:#f3ead4;color:#75591c}
+.admin-app .booking-status.pending{background:#f8e2ed;color:#803b5c}
 .admin-app .booking-status.cancelled{background:#ecece9;color:#666}
 .admin-app .danger-action{color:#8b3d32;border-color:#e2c5bf}
 .admin-app .admin-row-actions{flex-shrink:0;gap:8px;flex-wrap:wrap;justify-content:flex-end}
@@ -18,3 +18,22 @@
 
 .admin-app .preview-login-fields{border:0;padding:0;margin:0 0 24px;opacity:.6}
 .admin-app .preview-login-fields .btn{margin-top:20px}
+
+.admin-app .date-slot.available-slot{background:#e2eddf;border-color:#b9cfb0;color:#3e563c}
+.admin-app .date-slot.partial-slot{background:#f3ead4;border-color:#ddca96;color:#75591c}
+.admin-app .date-slot.pending-slot{background:#f8e2ed;border-color:#dfb3c8;color:#803b5c}
+.admin-app .date-slot.booked-slot{background:#f5e4e0;border-color:#e4bbb2;color:#843f34}
+.admin-app .date-slot.closed{background:#ecece9;border-color:#deded9;color:#666}
+
+/* The selection ring follows the slot's rounded border exactly. */
+.admin-app .date-slot.selected{outline:none;border-color:#606d51;box-shadow:inset 0 0 0 1px #606d51}
+.admin-app .date-slot:focus-visible{outline:none;box-shadow:inset 0 0 0 2px #405137}
+.admin-app .admin-modal{padding:0;border:1px solid #d4d7cc;border-radius:18px;background:#f7f5f0;color:#242722;width:min(860px,calc(100vw - 32px));max-height:calc(100dvh - 40px);overflow:auto;overscroll-behavior:contain;box-shadow:0 24px 80px rgb(20 30 15 / 25%)}
+.admin-app .admin-modal::backdrop{background:rgb(20 25 18 / 48%)}
+.admin-app .admin-modal-content{padding:24px}
+.admin-app .admin-modal-toolbar{display:flex;justify-content:flex-end;margin-bottom:12px}
+.admin-app .admin-modal .panel{margin:12px 0}
+.admin-app .admin-modal .panel:first-of-type{margin-top:0}
+.admin-app .admin-modal .panel:last-child{margin-bottom:0}
+.admin-app .admin-modal h2{font-size:28px}
+@media(max-width:600px){.admin-app .admin-modal{width:calc(100vw - 20px);max-height:calc(100dvh - 20px)}.admin-app .admin-modal-content{padding:14px}.admin-app .admin-modal .formgrid{grid-template-columns:1fr}}

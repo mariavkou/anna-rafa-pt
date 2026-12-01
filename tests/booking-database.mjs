@@ -9,6 +9,7 @@ await db.exec(`create role anon;create role authenticated;create schema auth;cre
 await db.exec(await readFile(new URL('../supabase/migrations/202611200001_booking.sql',import.meta.url),'utf8'));
 await db.exec(await readFile(new URL('../supabase/migrations/202611200002_group_member_offer.sql',import.meta.url),'utf8'));
 await db.exec(await readFile(new URL('../supabase/migrations/202611200003_admin_bookings.sql',import.meta.url),'utf8'));
+await db.exec(await readFile(new URL('../supabase/migrations/202611200004_hourly_availability.sql',import.meta.url),'utf8'));
 assert.equal(Number((await db.query("select price from public.products where id='online-10-member'")).rows[0].price),750);
 const users=Array.from({length:9},(_,i)=>`00000000-0000-4000-8000-${String(i+1).padStart(12,'0')}`);
 for(const [i,id] of users.entries())await db.query('insert into auth.users(id,email)values($1,$2)',[id,`user${i}@example.com`]);
@@ -108,5 +109,30 @@ await assert.rejects(()=>admin('select public.admin_delete_booking($1)',[creditI
 for(let i=0;i<6;i++)await admin(saveSql,[null,manualGroup.id,null,null,`Guest ${i}`,null,'group','pending',null]);
 await assert.rejects(()=>admin(saveSql,[null,manualGroup.id,null,null,'Seventh Guest',null,'group','confirmed',null]),/fully booked/);
 assert.equal(Number((await as(null,'select * from public.calendar_slots()')).rows.find(s=>s.id===manualGroup.id).reserved),6);
+// Default weekly availability is admin-only, idempotent, and respects existing slots.
+const week=(await admin("select to_char(date_trunc('week',(now()+interval '120 days') at time zone 'Europe/Zurich'),'YYYY-MM-DD') as day")).rows[0].day;
+await assert.rejects(()=>customer('select public.ensure_admin_week($1)',[week]),/Admin access/);
+await admin("select public.save_calendar_slot(null,($1::date+time '09:00') at time zone 'Europe/Zurich','personal',false)",[week]);
+await admin("select public.save_calendar_slot(null,(($1::date+2)+time '12:00') at time zone 'Europe/Zurich','group',true)",[week]);
+await admin('select public.ensure_admin_week($1)',[week]);
+await admin('select public.ensure_admin_week($1)',[week]);
+const defaultSlots=(await admin("select * from public.calendar_slots where (starts_at at time zone 'Europe/Zurich')::date between $1::date and $1::date+6",[week])).rows;
+assert.equal(defaultSlots.length,84);assert.equal(defaultSlots.filter(s=>!s.is_open).length,1);assert.equal(defaultSlots.filter(s=>s.kind==='group').length,1);
+assert.equal(Number((await admin("select max(extract(hour from starts_at at time zone 'Europe/Zurich')) as last from public.calendar_slots where (starts_at at time zone 'Europe/Zurich')::date=$1::date",[week])).rows[0].last),20);
+// Upgrade an already-filled week: repair empty defaults, preserve occupied/blocked ones.
+const bookedGroupTime=(await admin("select id from public.calendar_slots where starts_at=(($1::date+4)+time '17:00') at time zone 'Europe/Zurich'",[week])).rows[0].id;
+await admin(saveSql,[null,bookedGroupTime,null,null,'Keep Existing Booking',null,'person','pending',null]);
+const blockedGroupTime=(await admin("select id from public.calendar_slots where starts_at=($1::date+time '18:00') at time zone 'Europe/Zurich'",[week])).rows[0].id;
+await admin("select public.save_calendar_slot($1,($2::date+time '18:00') at time zone 'Europe/Zurich','personal',false)",[blockedGroupTime,week]);
+await db.exec('reset role');
+await db.exec(await readFile(new URL('../supabase/migrations/202611200005_group_schedule.sql',import.meta.url),'utf8'));
+await admin('select public.ensure_admin_week($1)',[week]);
+const upgraded=(await admin("select * from public.calendar_slots where (starts_at at time zone 'Europe/Zurich')::date between $1::date and $1::date+6",[week])).rows;
+assert.equal(upgraded.length,84);assert.equal(upgraded.filter(s=>s.kind==='group').length,3);
+assert.equal(upgraded.find(s=>s.id===bookedGroupTime).kind,'personal');assert.equal(upgraded.find(s=>s.id===blockedGroupTime).is_open,false);
+const following=(await admin("select to_char($1::date+7,'YYYY-MM-DD') as day",[week])).rows[0].day;
+await admin('select public.ensure_admin_week($1)',[following]);
+const fresh=(await admin("select * from public.calendar_slots where (starts_at at time zone 'Europe/Zurich')::date between $1::date and $1::date+6",[following])).rows;
+assert.equal(fresh.length,84);assert.equal(fresh.filter(s=>s.kind==='group'&&s.capacity===6).length,5);
 console.log('PostgreSQL migration executed successfully. Passed pending-package activation, duplicate request, role protection, ownership/RLS, batch rollback, credits, move/cancel, six-seat limit, anonymous counts/privacy, overlap rejection, admin-only guest management, confirmation, edit/delete credit accounting, and roster privacy.');
 await db.close();

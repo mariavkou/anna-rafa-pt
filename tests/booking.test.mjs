@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { PRODUCTS, createDemo, bookDemo, cancelDemo, expiryFor, zurichInstant, dayKey, availableCredits, saveAdminDemo, deleteAdminDemo, holdsSlot } from '../src/booking/model.js';
+import { PRODUCTS, createDemo, bookDemo, cancelDemo, expiryFor, zurichInstant, dayKey, availableCredits, saveAdminDemo, deleteAdminDemo, holdsSlot, seedAdminWeek, adminWeekCells, monday, addDays, timeLabel } from '../src/booking/model.js';
 const now=Date.parse('2026-11-20T08:00:00Z');
 function fixture(kind='online',sessions=10){
  const state=createDemo(new Date(now));
@@ -113,4 +113,43 @@ test('customer snapshots hide guest identities while admin snapshots expose the 
  assert.ok(adminData.guest_customers.some(c=>c.name==='Private Guest'));
  await api.adminConfirmBooking(id);assert.equal((await api.adminSnapshot()).bookings.find(b=>b.id===id).status,'confirmed');
  await api.adminDeleteBooking(id);assert.ok(!(await api.adminSnapshot()).bookings.some(b=>b.id===id));
+});
+
+test('admin default week has 84 hourly starts from 09:00 to 20:00, including weekends',()=>{
+ const week=addDays(monday(new Date(now)),7),state={slots:[]};seedAdminWeek(state,week,now);
+ assert.equal(state.slots.length,84);
+ for(let day=0;day<7;day++){
+  const slots=state.slots.filter(s=>dayKey(s.starts_at)===addDays(week,day));
+  assert.equal(slots.length,12);assert.equal(timeLabel(slots[0].starts_at),'09:00');assert.equal(timeLabel(slots.at(-1).starts_at),'20:00');assert.equal(timeLabel(slots.at(-1).ends_at),'21:00');
+ }
+ const before=structuredClone(state);seedAdminWeek(state,week,now);assert.deepEqual(state,before);
+});
+test('default hours preserve existing blocked slots, group classes and off-hour appointments',()=>{
+ const week=addDays(monday(new Date(now)),7),starts=zurichInstant(week,'09:00');
+ const blocked={id:'blocked',starts_at:starts,ends_at:new Date(Date.parse(starts)+3600000).toISOString(),kind:'personal',capacity:1,is_open:false};
+ const group={id:'group',starts_at:zurichInstant(week,'12:00'),ends_at:zurichInstant(week,'13:00'),kind:'group',capacity:6,is_open:true};
+ const custom={id:'custom',starts_at:zurichInstant(week,'16:30'),ends_at:zurichInstant(week,'17:30'),kind:'personal',capacity:1,is_open:true};
+ const state={slots:[blocked,group,custom]};seedAdminWeek(state,week,now);
+ assert.deepEqual(state.slots.find(s=>s.id==='blocked'),blocked);assert.deepEqual(state.slots.find(s=>s.id==='group'),group);
+ assert.ok(!state.slots.some(s=>timeLabel(s.starts_at)==='16:00'&&dayKey(s.starts_at)===week));
+ assert.ok(!state.slots.some(s=>timeLabel(s.starts_at)==='17:00'&&dayKey(s.starts_at)===week));
+});
+test('past admin hours are visible but never published as available',()=>{
+ const week=monday(new Date(now)),state={slots:[]};seedAdminWeek(state,week,now);
+ assert.ok(state.slots.every(s=>Date.parse(s.starts_at)>now));
+ const cells=adminWeekCells(state.slots,week,now);assert.equal(cells.length,84);
+ assert.ok(cells.filter(s=>s.placeholder).every(s=>s.past&&!s.is_open));
+});
+
+test('fixed group hours have six places and are not offered for personal appointments',()=>{
+ const week=addDays(monday(new Date(now)),7),state={slots:[],bookings:[]};seedAdminWeek(state,week,now);
+ const groups=state.slots.filter(s=>s.kind==='group');assert.equal(groups.length,5);
+ assert.deepEqual(groups.map(s=>[dayKey(s.starts_at),timeLabel(s.starts_at),s.capacity]),[[week,'12:00',6],[week,'18:00',6],[addDays(week,2),'12:00',6],[addDays(week,4),'12:00',6],[addDays(week,4),'17:00',6]]);
+});
+test('old empty personal defaults become groups; booked and blocked slots stay intact',()=>{
+ const week=addDays(monday(new Date(now)),7);
+ const make=(id,day,hour,open=true)=>({id,starts_at:zurichInstant(addDays(week,day),hour),ends_at:new Date(Date.parse(zurichInstant(addDays(week,day),hour))+3600000).toISOString(),kind:'personal',capacity:1,is_open:open});
+ const state={slots:[make('empty',0,'12:00'),make('booked',0,'18:00'),make('blocked',2,'12:00',false)],bookings:[{slot_id:'booked',status:'pending'}]};
+ seedAdminWeek(state,week,now);assert.equal(state.slots.find(s=>s.id==='empty').kind,'group');assert.equal(state.slots.find(s=>s.id==='empty').capacity,6);
+ assert.equal(state.slots.find(s=>s.id==='booked').kind,'personal');assert.equal(state.slots.find(s=>s.id==='blocked').kind,'personal');assert.equal(state.slots.find(s=>s.id==='blocked').is_open,false);
 });

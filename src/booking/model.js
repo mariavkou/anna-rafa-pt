@@ -1,5 +1,7 @@
 export const holdsSlot = status => status === 'pending' || status === 'confirmed';
 export const ZONE = 'Europe/Zurich';
+// Day indexes begin on Monday. These hours are reserved for online groups.
+export const GROUP_SCHEDULE = [[0,12],[0,18],[2,12],[4,12],[4,17]];
 export const FORMATS = [
   { id: 'online', label: 'Online Individual', detail: 'One-to-one via Zoom' },
   { id: 'person', label: 'In-Person Individual', detail: 'Home or outdoors' },
@@ -47,7 +49,7 @@ export function availableCredits(pkg, now = Date.now()) {
 export function compatible(product, slot) { return (product.kind === 'group') === (slot.kind === 'group'); }
 export function createDemo(now = new Date()) {
   const start = monday(now), slots=[];
-  const group = [[0,12],[0,18],[2,12],[4,12],[4,17]];
+  const group = GROUP_SCHEDULE;
   for(let w=0;w<6;w++) for(let d=0;d<5;d++) for(const hour of [9,10,11,12,14,15,16,17,18]) {
     const day = addDays(start,w*7+d), starts_at=zurichInstant(day,`${hour.toString().padStart(2,'0')}:00`);
     const isGroup=group.some(([gd,gh])=>gd===d && gh===hour);
@@ -126,4 +128,30 @@ export function deleteAdminDemo(state,id){
   if(!b)throw new Error('Booking not found.');
   if(holdsSlot(b.status)&&b.package_id&&b.credit_used!==false)state.packages.find(p=>p.id===b.package_id).remaining++;
   state.bookings=state.bookings.filter(b=>b.id!==id);
+}
+
+export function seedAdminWeek(state,week,now=Date.now()) {
+  for(let d=0;d<7;d++)for(let hour=9;hour<=20;hour++){
+    const starts_at=zurichInstant(addDays(week,d),`${String(hour).padStart(2,'0')}:00`);
+    const start=Date.parse(starts_at),end=start+3600000;
+    if(start<=now)continue;
+    const group=GROUP_SCHEDULE.some(([day,h])=>day===d&&h===hour);
+    const existing=state.slots.find(s=>Date.parse(s.starts_at)===start&&Date.parse(s.ends_at)===end);
+    if(existing){
+      if(group&&existing.kind==='personal'&&existing.is_open&&!(state.bookings||[]).some(b=>b.slot_id===existing.id&&holdsSlot(b.status)))Object.assign(existing,{kind:'group',capacity:6});
+      continue;
+    }
+    if(state.slots.some(s=>Date.parse(s.starts_at)<end&&Date.parse(s.ends_at)>start))continue;
+    state.slots.push({id:crypto.randomUUID(),starts_at,ends_at:new Date(end).toISOString(),kind:group?'group':'personal',capacity:group?6:1,is_open:true});
+  }
+}
+// Include past hours as inert cells so every day retains a consistent timetable.
+export function adminWeekCells(slots,week,now=Date.now()){
+  const result=slots.filter(s=>Array.from({length:7},(_,i)=>addDays(week,i)).includes(dayKey(s.starts_at)));
+  for(let d=0;d<7;d++)for(let hour=9;hour<=20;hour++){
+    const starts_at=zurichInstant(addDays(week,d),`${String(hour).padStart(2,'0')}:00`),start=Date.parse(starts_at);
+    if(result.some(s=>Date.parse(s.starts_at)<start+3600000&&Date.parse(s.ends_at)>start))continue;
+    result.push({id:`empty-${starts_at}`,starts_at,ends_at:new Date(start+3600000).toISOString(),kind:'personal',capacity:1,is_open:false,placeholder:true,past:start<=now});
+  }
+  return result.sort((a,b)=>Date.parse(a.starts_at)-Date.parse(b.starts_at));
 }

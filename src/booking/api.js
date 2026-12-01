@@ -1,4 +1,4 @@
-import { PRODUCTS, createDemo, bookDemo, cancelDemo, expiryFor, holdsSlot, saveAdminDemo, deleteAdminDemo } from './model.js';
+import { PRODUCTS, createDemo, bookDemo, cancelDemo, expiryFor, holdsSlot, saveAdminDemo, deleteAdminDemo, seedAdminWeek } from './model.js';
 const env=import.meta.env || {};
 const url=env.VITE_SUPABASE_URL?.replace(/\/$/,''), key=env.VITE_SUPABASE_PUBLISHABLE_KEY;
 export const isLive=Boolean(url && key);
@@ -94,3 +94,7 @@ export async function adminConfirmBooking(id){
   const b=demoState().bookings.find(b=>b.id===id);if(b?.status!=='pending')throw new Error('Only a pending booking can be confirmed.');b.status='confirmed';persist();
 }
 export async function adminDeleteBooking(id){if(isLive)return rpc('admin_delete_booking',{p_booking:id});deleteAdminDemo(demoState(),id);persist();}
+export async function ensureAdminWeek(week){
+  if(isLive){try{return await rpc('ensure_admin_week',{p_monday:week});}catch(error){if(/ensure_admin_week|schema cache/i.test(error.message))throw new Error('Apply 202611200004_hourly_availability.sql in the Supabase SQL Editor, then refresh to enable the full hourly calendar.');throw error;}}
+  seedAdminWeek(demoState(),week);persist();
+}
