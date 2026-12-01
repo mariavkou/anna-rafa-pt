@@ -50,6 +50,9 @@ For a hosted static build, set the same two public environment variables in its 
 
 ## Anna’s admin workspace
 
+- The Calendar tab retains calendar management and package activation. The Customers tab lists registered and manually added customers, with name/email search, current/pending/past packages, dated booking history, and manual bookings. Selected future dates and available credits are shown separately; fully allocated packages stay current while future sessions remain. Past confirmed dates are not treated as proof of attendance.
+- Customer summaries show packages expiring within 14 days and usable packages with 1–2 credits left. Expired credits are displayed but cannot be booked. No payment or attendance analytics are inferred.
+
 - Password sign-in is handled by Supabase Auth; the database independently enforces the admin role for every admin operation. The static HTML sign-in shell is public, while bookings and customer data remain protected. The local sample-data preview is explicitly not password protected.
 - Anna can create a booking for a registered customer or enter a customer name and optional email herself. Manually entered customers do not need an account. Saved customer names can be reused; editing a saved name updates that customer’s other bookings too. For manual Duo bookings, include both participants in the name field.
 - Bookings can be pending, confirmed or cancelled. Pending and confirmed bookings hold capacity. The customer page no longer includes admin tabs or a role switch.
@@ -74,3 +77,13 @@ BOOKING_PGLITE_DIR=/tmp/anna-booking-db-check/node_modules/@electric-sql/pglite 
 ```
 
 The migration must still be applied to the new Supabase project, and real Auth/email flows plus simultaneous requests across devices need integration testing there. Browser QA was unavailable in the implementation session. Before launch, test two customers competing for the last place, separate-account isolation, admin access, activation/expiry, cancellations and refresh across devices. Auth password recovery, booking email notifications, customer rescheduling and payment integration are not implemented yet. No hosted Supabase project or production deployment was created by this change.
+
+## Customer profile and calendar
+
+Signed-in customers see their active packages together, including group and personal packages, with completed sessions, sessions left, booked dates and credits still needing dates. Completed means a confirmed session whose end time has passed; attendance is not separately recorded. Late cancellation credits are not counted as completed sessions. The calendar shows all formats together: orange for the customer's bookings (including pending), green for open capacity and red for closed/full/past times. Choosing a green slot uses a matching active package; save or remove unsaved dates before switching packages.
+
+Apply `supabase/migrations/202612010001_customer_calendar_history.sql` in the Supabase SQL editor after the earlier migrations. This lets customers retrieve historical slot times only for their own bookings so completed counts are accurate. Anonymous availability stays limited to recent/future slots. The frontend build alone does not apply this database update.
+
+Signed-in navigation contains Profile, Book new package and Sign out. Profile is the default destination after sign-in and when opening the homepage with a saved session. Book new package opens the package chooser directly. Signing out clears the local session and returns to the public homepage.
+
+Customer routes are `/profile` (sign-in and customer profile) and `/booking` (package selection and booking dates). Old `/bookings.html` links redirect to the appropriate clean route. Vite serves both routes directly; the production build also emits `profile/index.html` and `booking/index.html` for static hosting. The current Vite base is `/`; host this build at the domain root.

@@ -246,3 +246,9 @@ header nav .btn:hover,
     gap: 25px;
   }
 }
+
+header nav .nav-action{appearance:none;border:0;background:none;color:inherit;font:inherit;letter-spacing:inherit;padding:0;cursor:pointer}
+header nav .nav-action:hover{color:var(--beige)}
+header nav .nav-action:disabled{opacity:.6;cursor:wait}
+header nav .nav-action:focus-visible{outline:2px solid currentColor;outline-offset:5px}
+.bookings-body header nav .nav-action:hover{color:#606d51}

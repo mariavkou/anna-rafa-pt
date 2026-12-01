@@ -153,3 +153,47 @@ test('old empty personal defaults become groups; booked and blocked slots stay i
  seedAdminWeek(state,week,now);assert.equal(state.slots.find(s=>s.id==='empty').kind,'group');assert.equal(state.slots.find(s=>s.id==='empty').capacity,6);
  assert.equal(state.slots.find(s=>s.id==='booked').kind,'personal');assert.equal(state.slots.find(s=>s.id==='blocked').kind,'personal');assert.equal(state.slots.find(s=>s.id==='blocked').is_open,false);
 });
+
+test('customer package summaries distinguish reservations, usable credits and history', async()=>{
+ const {packageSummary}=await import('../src/booking/customerSummary.js');
+ const future={id:'future',starts_at:new Date(now+86400000).toISOString()};
+ const past={id:'past',starts_at:new Date(now-86400000).toISOString()};
+ const pkg={id:'pkg',status:'active',remaining:0};
+ const bookings=[{id:'a',package_id:'pkg',slot_id:'future',status:'pending'},{id:'b',package_id:'pkg',slot_id:'past',status:'confirmed'},{id:'c',package_id:'pkg',slot_id:'future',status:'cancelled'},{id:'other',package_id:'other',slot_id:'future',status:'confirmed'}];
+ let summary=packageSummary(pkg,bookings,[future,past],now);
+ assert.equal(summary.current,true);assert.equal(summary.upcoming.length,1);assert.equal(summary.available,0);assert.equal(summary.dates.length,3);assert.equal(summary.label,'Fully scheduled');
+ summary=packageSummary(pkg,bookings.filter(b=>b.id!=='a'),[future,past],now);
+ assert.equal(summary.current,false);assert.equal(summary.label,'Used up');
+ summary=packageSummary({...pkg,remaining:5,expires_at:new Date(now-1).toISOString()},[],[],now);
+ assert.equal(summary.expired,true);assert.equal(summary.current,false);assert.equal(summary.available,0);
+ summary=packageSummary({...pkg,remaining:5,status:'pending'},[],[],now);
+ assert.equal(summary.pending,true);assert.equal(summary.current,false);assert.equal(summary.available,0);
+ summary=packageSummary({...pkg,remaining:5},[{package_id:'pkg',slot_id:'missing',status:'confirmed'}],[],now);
+ assert.equal(summary.current,true);assert.equal(summary.upcoming.length,0);assert.equal(summary.available,5);
+});
+
+test('customer profile counts completed, scheduled and unscheduled sessions separately',async()=>{
+ const {customerPackageProgress}=await import('../src/booking/customerProfile.js');
+ const slots=[{id:'past',ends_at:new Date(now-1).toISOString()},{id:'future',ends_at:new Date(now+86400000).toISOString()}];
+ const pkg={id:'p',status:'active',remaining:3};
+ const bookings=[{package_id:'p',slot_id:'past',status:'confirmed'},{package_id:'p',slot_id:'past',status:'cancelled',credit_used:true},{package_id:'p',slot_id:'past',status:'pending'},{package_id:'p',slot_id:'future',status:'pending'},{package_id:'p',slot_id:'future',status:'confirmed'},{package_id:'other',slot_id:'past',status:'confirmed'}];
+ assert.deepEqual(customerPackageProgress(pkg,bookings,slots,now),{completed:1,scheduled:2,unscheduled:3,remaining:5,expired:false});
+ assert.equal(customerPackageProgress({...pkg,remaining:0},bookings,slots,now).remaining,2);
+});
+
+test('customer calendar shows own group and personal bookings above capacity and availability states',async()=>{
+ const {customerSlotState,packageForSlot}=await import('../src/booking/customerProfile.js');
+ const group={id:'g',starts_at:new Date(now+86400000).toISOString(),kind:'group',capacity:6,reserved:6,is_open:true};
+ const personal={...group,id:'p',kind:'personal',capacity:1,reserved:1};
+ const bookings=[{slot_id:'g',customer_id:'me',status:'pending'},{slot_id:'p',customer_id:'me',status:'confirmed'}];
+ assert.equal(customerSlotState(group,bookings,'me',now),'own');assert.equal(customerSlotState(personal,bookings,'me',now),'own');
+ assert.equal(customerSlotState(group,bookings,'other',now),'unavailable');
+ assert.equal(customerSlotState({...group,reserved:5},bookings,'other',now),'available');
+ assert.equal(customerSlotState({...group,reserved:0,is_open:false},[], 'me',now),'unavailable');
+ assert.equal(customerSlotState({...group,reserved:0,starts_at:new Date(now-1).toISOString()},[], 'me',now),'unavailable');
+ const packages=[{id:'online',product_id:'online-10',status:'active',remaining:2},{id:'group',product_id:'group-10',status:'active',remaining:3}];
+ assert.equal(packageForSlot(group,packages,PRODUCTS,'online',now).id,'group');
+ assert.equal(packageForSlot(personal,packages,PRODUCTS,'group',now).id,'online');
+ assert.equal(packageForSlot(group,[{...packages[1],remaining:0}],PRODUCTS,'',now),undefined);
+ assert.equal(packageForSlot(group,[{...packages[1],expires_at:new Date(now+1000).toISOString()}],PRODUCTS,'',now),undefined);
+});

@@ -134,5 +134,13 @@ const following=(await admin("select to_char($1::date+7,'YYYY-MM-DD') as day",[w
 await admin('select public.ensure_admin_week($1)',[following]);
 const fresh=(await admin("select * from public.calendar_slots where (starts_at at time zone 'Europe/Zurich')::date between $1::date and $1::date+6",[following])).rows;
 assert.equal(fresh.length,84);assert.equal(fresh.filter(s=>s.kind==='group'&&s.capacity===6).length,5);
+// Customers can retrieve their own historical dates, without revealing others' past slots.
+await db.exec('reset role');
+await db.exec(await readFile(new URL('../supabase/migrations/202612010001_customer_calendar_history.sql',import.meta.url),'utf8'));
+const historySlot=(await db.query("insert into public.calendar_slots(starts_at,ends_at,kind,capacity,is_open) values(now()-interval '10 days',now()-interval '10 days'+interval '1 hour','personal',1,true) returning id")).rows[0].id;
+await db.query("insert into public.bookings(customer_id,package_id,slot_id,format,status,credit_used) values($1,$2,$3,'online','confirmed',true)",[users[1],pkg,historySlot]);
+assert.ok((await customer('select * from public.calendar_slots()')).rows.some(s=>s.id===historySlot));
+assert.ok(!(await as(users[2],'select * from public.calendar_slots()')).rows.some(s=>s.id===historySlot));
+assert.ok(!(await as(null,'select * from public.calendar_slots()')).rows.some(s=>s.id===historySlot));
 console.log('PostgreSQL migration executed successfully. Passed pending-package activation, duplicate request, role protection, ownership/RLS, batch rollback, credits, move/cancel, six-seat limit, anonymous counts/privacy, overlap rejection, admin-only guest management, confirmation, edit/delete credit accounting, and roster privacy.');
 await db.close();

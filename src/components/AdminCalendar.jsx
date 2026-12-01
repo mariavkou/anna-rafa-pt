@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react';
 import AdminModal from './AdminModal';
+import AdminCustomers from './AdminCustomers';
 import * as api from '../booking/api';
 import { FORMATS, productLabel, money, dayKey, prettyDate, timeLabel, monday, addDays, holdsSlot, zurichInstant, adminWeekCells } from '../booking/model';
 import './BookingCalendar.css';
@@ -12,6 +13,7 @@ export default function AdminCalendar(){
   const [user,setUser]=useState(api.currentUser()),[preview,setPreview]=useState(false);
   const [data,setData]=useState(EMPTY),[authorized,setAuthorized]=useState(false),[loading,setLoading]=useState(false);
   const [busy,setBusy]=useState(false),[error,setError]=useState(''),[message,setMessage]=useState('');
+  const [tab,setTab]=useState('calendar');
   const [week,setWeek]=useState(monday()),[details,setDetails]=useState('');
   const [editing,setEditing]=useState(null),[slotEdit,setSlotEdit]=useState(null),[action,setAction]=useState(null);
   const product=id=>data.products.find(p=>p.id===id);
@@ -48,7 +50,7 @@ export default function AdminCalendar(){
   const selectedSlot=slot(details);
   const calendarCells=adminWeekCells(data.slots,week);
   return <div className="booking-calendar calendar-app admin-app">
-    <div className="admin-topbar"><div><div className="eyebrow">Anna Rafailidou · Administration</div><h1>Anna’s calendar</h1></div><div className="row"><a className="btn" href="./bookings.html">Customer booking page</a>{authorized&&<button className="btn" disabled={busy} onClick={()=>run(async()=>{try{if(api.isLive)await api.signOut();}finally{setAuthorized(false);setData(EMPTY);setUser(null);setPreview(false);setEditing(null);setDetails('');setSlotEdit(null);setAction(null);}})}>{api.isLive?'Sign out':'Close preview'}</button>}</div></div>
+    <div className="admin-topbar"><div><div className="eyebrow">Anna Rafailidou · Administration</div><h1>Anna’s workspace</h1></div><div className="row"><a className="btn" href="/booking">Customer booking page</a>{authorized&&<button className="btn" disabled={busy} onClick={()=>run(async()=>{try{if(api.isLive)await api.signOut();}finally{setAuthorized(false);setData(EMPTY);setUser(null);setPreview(false);setEditing(null);setDetails('');setSlotEdit(null);setAction(null);}})}>{api.isLive?'Sign out':'Close preview'}</button>}</div></div>
     {!api.isLive&&<div className="mode-note">LOCAL PREVIEW · Real password protection requires connecting Supabase. This preview uses only this browser’s sample data.</div>}
     {error&&<div className="message warn" role="alert">{error}</div>}
     {message&&<p className="status-note" role="status">{message}</p>}
@@ -56,6 +58,10 @@ export default function AdminCalendar(){
     {api.isLive&&!authorized&&!loading&&<section className="panel admin-login"><h2>Admin sign-in</h2><p>Use Anna’s email and password. Only an account with the admin role can open this workspace.</p><form onSubmit={e=>{e.preventDefault();const v=Object.fromEntries(new FormData(e.currentTarget));run(async()=>{await api.authenticate(v.email,v.password,false);setUser(api.currentUser());await refresh();});}}><label>Email<input name="email" type="email" autoComplete="username" required/></label><label>Password<input name="password" type="password" autoComplete="current-password" required/></label><button className="btn primary" disabled={busy}>Sign in</button></form></section>}
     {loading&&!authorized&&<p role="status">Checking admin access…</p>}
     {authorized&&<>
+      <div className="admin-tabs" role="tablist" aria-label="Admin workspace">
+        {['calendar','customers'].map(value=><button key={value} type="button" role="tab" id={`admin-tab-${value}`} aria-controls={`admin-panel-${value}`} aria-selected={tab===value} tabIndex={tab===value?0:-1} onKeyDown={event=>{if(['ArrowLeft','ArrowRight','Home','End'].includes(event.key)){event.preventDefault();const next=event.key==='Home'?'calendar':event.key==='End'?'customers':tab==='calendar'?'customers':'calendar';setTab(next);document.getElementById(`admin-tab-${next}`)?.focus();}}} onClick={()=>{closeModal();setTab(value);}}>{value==='calendar'?'Calendar':'Customers'}</button>)}
+      </div>
+      <div id="admin-panel-calendar" role="tabpanel" aria-labelledby="admin-tab-calendar" hidden={tab!=='calendar'}>
       <div className="admin-stats"><span><strong>{data.bookings.filter(b=>b.status==='pending').length}</strong> Awaiting confirmation</span><span><strong>{data.bookings.filter(b=>b.status==='confirmed'&&Date.parse(slot(b.slot_id)?.starts_at)>Date.now()).length}</strong> Upcoming confirmed</span><span><strong>{data.guest_customers.length}</strong> Saved customer records</span></div>
       <section className="panel"><div className="calendar-toolbar"><div><h2>Weekly calendar</h2><p className="foot">09:00–20:00 start times · Switzerland local time · Green = available, amber = partially booked group, pink = pending, red = fully booked, grey = not available or past. Hover or open a slot for customer names.</p></div><div className="row"><button className="btn primary" disabled={busy} onClick={()=>setEditing({format:'person',status:'confirmed'})}>Create booking</button><button className="btn" disabled={busy} onClick={()=>setSlotEdit({kind:'personal',is_open:true})}>Add availability</button><button className="btn" disabled={busy} onClick={()=>run(refresh)}>Refresh</button></div></div>
         <p className="foot">Group classes: Monday 12:00 &amp; 18:00 · Wednesday 12:00 · Friday 12:00 &amp; 17:00. Each group slot has six places.</p>
@@ -75,6 +81,10 @@ export default function AdminCalendar(){
       {action&&<section className="panel confirmation" aria-label="Confirm booking change"><h2>{action.kind==='delete'?'Delete this booking?':'Cancel this booking?'}</h2><p>{name(action.booking)} · {prettyDate(slot(action.booking.slot_id).starts_at)} at {timeLabel(slot(action.booking.slot_id).starts_at)}</p><p>{action.kind==='delete'?'This permanently removes the booking record. Any reserved package credit is returned once.':'This keeps a cancelled record and returns any reserved package credit.'}</p><div className="row"><button className="btn" disabled={busy} onClick={()=>setAction(null)}>Keep booking</button><button className="btn primary" disabled={busy} onClick={()=>run(async()=>{if(action.kind==='delete')await api.adminDeleteBooking(action.booking.id);else await api.cancelBooking(action.booking.id,true);await refresh();closeModal();setMessage('Booking updated.');})}>{action.kind==='delete'?'Delete booking':'Cancel booking'}</button></div></section>}
       </AdminModal>
       <section className="panel"><h2>Package requests</h2><p>Confirm the customer’s terms and eligibility before activating a package.</p>{data.packages.filter(p=>p.status==='pending').map(p=><div className="booking-row" key={p.id}><div><strong>{data.profiles.find(c=>c.id===p.customer_id)?.name||data.profiles.find(c=>c.id===p.customer_id)?.email||'Customer'}</strong><p>{FORMATS.find(f=>f.id===product(p.product_id)?.kind)?.label} · {productLabel(product(p.product_id))} · {money(product(p.product_id).price)}</p></div><button className="btn primary" disabled={busy} onClick={()=>run(async()=>{await api.activatePackage(p.id);await refresh();setMessage('Package activated.');})}>Activate package</button></div>)}{!data.packages.some(p=>p.status==='pending')&&<p className="status-note">No package requests.</p>}</section>
+      </div>
+      <div id="admin-panel-customers" role="tabpanel" aria-labelledby="admin-tab-customers" hidden={tab!=='customers'}>
+        <AdminCustomers data={data}/>
+      </div>
     </>}
   </div>;
 }

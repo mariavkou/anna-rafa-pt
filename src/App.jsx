@@ -1,5 +1,6 @@
 import { useEffect } from "react";
 import { restoreSectionNavigation } from "./sectionNavigation";
+import { currentUser } from "./booking/api";
 import Navbar from "./components/Navbar";
 import "./App.css";
 import reference_1 from "./assets/reference-1.webp";
@@ -8,10 +9,11 @@ import reference_3 from "./assets/reference-3.jpeg";
 import reference_4 from "./assets/reference-4.jpeg";
 
 export default function App() {
-  useEffect(restoreSectionNavigation, []);
+  useEffect(()=>{if(currentUser()){window.location.replace('/profile');return;}restoreSectionNavigation();}, []);
+  if(currentUser())return null;
   return <>
     <Navbar />
-<main id="top"><section className="hero"><div className="hero-content"><div className="eyebrow">Strength · Mobility · Balance</div><h1>Move with<br />purpose.</h1><h2>Personal Training<br />Corrective Exercise NASM</h2><em>The Art of Fitness</em><br /><a className="btn" href="./bookings.html">Start Your Journey</a></div></section><section className="values"><div className="value"><b>STRENGTH</b><span>Train with intention</span></div><div className="value"><b>MOBILITY</b><span>Move with freedom</span></div><div className="value"><b>BALANCE</b><span>Feel stronger every day</span></div></section><section className="about" id="about"><div aria-label="Anna Rafailidou training with a dumbbell in the gym" className="portrait" role="img" style={{"backgroundImage": `url(${reference_3})`, "backgroundPosition": "center 42%", "backgroundSize": "cover"}}></div><div className="about-copy"><div className="eyebrow">Meet Anna</div><h2>Movement is<br />a way of life.</h2><div className="line"></div><p className="subtitle">Anna Rafailidou · Personal Trainer & Sport Scientist</p><p>I believe training should be as individual as you are.</p><p>Combining Sports Science, Corrective Exercise NASM, Pilates and Fitness, I create personalized training programs that help you move better, feel stronger and build confidence in your body.</p><p>Whether in person or online, every session is designed around you.</p></div></section><section className="services" id="services"><div className="eyebrow">What I Offer</div><h2>Training designed for you.</h2><p className="intro-line">A thoughtful combination of science, movement and individual attention.</p><div className="cards">
+<main id="top"><section className="hero"><div className="hero-content"><div className="eyebrow">Strength · Mobility · Balance</div><h1>Move with<br />purpose.</h1><h2>Personal Training<br />Corrective Exercise NASM</h2><em>The Art of Fitness</em><br /><a className="btn" href="/booking">Start Your Journey</a></div></section><section className="values"><div className="value"><b>STRENGTH</b><span>Train with intention</span></div><div className="value"><b>MOBILITY</b><span>Move with freedom</span></div><div className="value"><b>BALANCE</b><span>Feel stronger every day</span></div></section><section className="about" id="about"><div aria-label="Anna Rafailidou training with a dumbbell in the gym" className="portrait" role="img" style={{"backgroundImage": `url(${reference_3})`, "backgroundPosition": "center 42%", "backgroundSize": "cover"}}></div><div className="about-copy"><div className="eyebrow">Meet Anna</div><h2>Movement is<br />a way of life.</h2><div className="line"></div><p className="subtitle">Anna Rafailidou · Personal Trainer & Sport Scientist</p><p>I believe training should be as individual as you are.</p><p>Combining Sports Science, Corrective Exercise NASM, Pilates and Fitness, I create personalized training programs that help you move better, feel stronger and build confidence in your body.</p><p>Whether in person or online, every session is designed around you.</p></div></section><section className="services" id="services"><div className="eyebrow">What I Offer</div><h2>Training designed for you.</h2><p className="intro-line">A thoughtful combination of science, movement and individual attention.</p><div className="cards">
 <article className="card"><span className="num">01 — PERSONAL TRAINING</span><h3>Combined & Personalized</h3><p>Every session is designed around you. I combine Fitness, Strength Training, Pilates, Mobility and Corrective Exercise NASM according to your goals, abilities and progress. The focus can evolve from one session to the next.</p></article>
 <article className="card"><span className="num">02 — STRENGTH & FITNESS</span><h3>Build Strength. Improve Performance.</h3><p>Progressive strength, cardiovascular and functional training to develop endurance, confidence and performance at your own level.</p></article>
 <article className="card"><span className="num">03 — CORRECTIVE EXERCISE NASM</span><h3>Move Better. Feel Stronger.</h3><p>Targeted training to improve mobility, stability, coordination and movement control, with attention to individual muscular imbalances.</p></article>
@@ -27,13 +29,13 @@ export default function App() {
 <table className="price-table"><tbody><tr><td>5 Sessions</td><td>CHF 450</td></tr><tr><td>10 Sessions</td><td>CHF 850</td></tr><tr><td>20 Sessions</td><td>CHF 1’600</td></tr></tbody></table>
 <div className="price-subhead">Combination Offer · For Existing Group Members</div><table className="price-table"><tbody><tr><td>10 Individual Personal Training Sessions</td><td><s>CHF 850</s>   CHF 750</td></tr></tbody></table>
 <p className="price-note">Exclusive offer for clients already attending Semi-Personal Group Training: save CHF 100 when purchasing a package of 10 individual online Personal Training sessions. Group sessions are booked separately.</p>
-<a className="price-chip" href="./bookings.html?type=online">Book Online Personal Training</a></article>
+<a className="price-chip" href="/booking?type=online">Book Online Personal Training</a></article>
 <article className="price-card"><div className="price-label">02 · Individual or Duo · In Person</div><h3>In-Person Training</h3><div className="price-desc">Personalized training at your home or outdoors, alone or together with a partner or friend. 60-minute sessions.</div>
 <div className="price-subhead">Individual Personal Training</div><table className="price-table"><tbody><tr><td>Single Session</td><td>CHF 150</td></tr><tr><td>10 Sessions</td><td>CHF 1’400</td></tr><tr><td>20 Sessions</td><td>CHF 2’700</td></tr></tbody></table>
 <div className="price-subhead">Duo Personal Training · 2 people</div><table className="price-table"><tbody><tr><td>Single Session</td><td>CHF 200</td></tr><tr><td>10 Sessions</td><td>CHF 1’800</td></tr><tr><td>20 Sessions</td><td>CHF 3’400</td></tr></tbody></table>
 <p className="price-note">Duo prices are for both participants together. Starting rates for Thalwil and nearby areas; additional travel fees may apply based on location.</p>
 <div className="price-rule"></div><div className="price-subhead">Private Gym or Studio</div><p className="price-desc" style={{"margin": "0"}}>At an agreed training location. Pricing upon request, depending on location and studio fees.</p>
-<a className="price-chip" href="./bookings.html?type=in-person">Request In-Person Training</a></article>
+<a className="price-chip" href="/booking?type=in-person">Request In-Person Training</a></article>
 </div>
 <article className="price-card group-program">
   <div className="price-label">03 · Semi-Personal · Up to 6 people</div>
@@ -46,7 +48,7 @@ export default function App() {
         <tr><td>10 Classes · Valid 3 months</td><td>CHF 300</td></tr>
         <tr><td>20 Classes · Valid 6 months</td><td>CHF 560</td></tr>
       </tbody></table>
-      <a className="price-chip" href="./bookings.html?tab=group">Choose a Group Class</a>
+      <a className="price-chip" href="/booking?tab=group">Choose a Group Class</a>
     </div>
     <div>
       <div className="price-subhead">Weekly schedule · Language: Greek</div>

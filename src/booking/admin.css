@@ -37,3 +37,25 @@
 .admin-app .admin-modal .panel:last-child{margin-bottom:0}
 .admin-app .admin-modal h2{font-size:28px}
 @media(max-width:600px){.admin-app .admin-modal{width:calc(100vw - 20px);max-height:calc(100dvh - 20px)}.admin-app .admin-modal-content{padding:14px}.admin-app .admin-modal .formgrid{grid-template-columns:1fr}}
+
+.admin-app [hidden]{display:none!important}
+.admin-app .admin-tabs{display:flex;gap:8px;border-bottom:1px solid #d4d7cc;margin:24px 0;padding-bottom:10px}
+.admin-app .admin-tabs button{font:inherit;padding:12px 24px;border:1px solid #d4d7cc;border-radius:8px;background:#fff;color:#405137;cursor:pointer}
+.admin-app .admin-tabs button[aria-selected=true]{background:#405137;color:#fff;border-color:#405137}
+.admin-app .customer-workspace{display:grid;grid-template-columns:minmax(200px,280px) minmax(0,1fr);gap:28px;margin-top:24px}
+.admin-app .customer-list{display:flex;flex-direction:column;gap:10px;max-height:70vh;overflow:auto}
+.admin-app .customer-choice{display:flex;flex-direction:column;gap:7px;text-align:left;border:1px solid #dddcd3;border-radius:10px;padding:16px;background:#fff;color:#242722;font:inherit;cursor:pointer;overflow-wrap:anywhere}
+.admin-app .customer-choice.selected{background:#eeefe8;border-color:#60734f;box-shadow:inset 3px 0 #60734f}
+.admin-app .customer-choice small{color:#61665a}
+.admin-app .customer-detail{min-width:0;overflow-wrap:anywhere}
+.admin-app .customer-detail>h3{margin-top:28px}
+.admin-app .customer-package{border:1px solid #dddcd3;border-radius:12px;padding:20px;margin:16px 0;background:#fff}
+.admin-app .customer-package h4{font-size:17px;margin:0}
+.admin-app .package-totals{display:flex;flex-wrap:wrap;gap:20px;margin:18px 0;font-size:13px}
+.admin-app .package-totals strong{display:block;font-size:24px;color:#405137}
+.admin-app .customer-package summary{cursor:pointer;padding:10px 0;color:#405137}
+.admin-app .customer-dates{list-style:none;padding:0;margin:8px 0}
+.admin-app .customer-dates li{display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:10px;border-bottom:1px solid #eeefe8;padding:10px 0;font-size:14px}
+.admin-app .customer-dates .booking-status{margin:0}
+.admin-app .admin-tabs button:focus-visible,.admin-app .customer-choice:focus-visible{outline:2px solid #405137;outline-offset:3px}
+@media(max-width:700px){.admin-app .customer-workspace{grid-template-columns:1fr}.admin-app .customer-list{max-height:240px}.admin-app .customer-package{padding:14px}}

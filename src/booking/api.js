@@ -6,7 +6,7 @@ const sessionKey='anna-booking-session-v1',demoKey='anna-booking-preview-v1';
 let session=null;
 try { session=JSON.parse(sessionStorage.getItem(sessionKey)||'null'); } catch { /* Storage can be disabled. */ }
 export const currentUser=()=>session?.user || null;
-function saveSession(value) { session=value;try{value?sessionStorage.setItem(sessionKey,JSON.stringify(value)):sessionStorage.removeItem(sessionKey);}catch{/* In-memory session remains usable. */} }
+function saveSession(value) { session=value;try{value?sessionStorage.setItem(sessionKey,JSON.stringify(value)):sessionStorage.removeItem(sessionKey);}catch{/* In-memory session remains usable. */} window.dispatchEvent(new Event('anna-auth-change')); }
 async function request(path,method='GET',body,authenticated=true) {
   if(authenticated && session && session.expires_at*1000<Date.now()+60000) {
     const refreshed=await request('/auth/v1/token?grant_type=refresh_token','POST',{refresh_token:session.refresh_token},false);
