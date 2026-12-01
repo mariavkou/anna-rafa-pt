@@ -41,12 +41,12 @@
 .calendar-app .date-slot small{font-size:13px}
 .calendar-app select{appearance:none;padding-right:2.5rem;background-image:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='16' height='16' viewBox='0 0 16 16'%3E%3Cpath d='m4 6 4 4 4-4' fill='none' stroke='%23606d51' stroke-width='1.5' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E");background-repeat:no-repeat;background-position:right 12px center}
 
-.customer-app .profile-heading,.customer-app .profile-package-heading{display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:12px}
-.customer-app .profile-heading h2{margin:8px 0}
-.customer-app .profile-packages{display:grid;grid-template-columns:repeat(auto-fit,minmax(260px,1fr));gap:18px}
+.customer-app .profile-package-heading{display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:12px}
+.customer-app .my-packages-heading h2{font-size:26px;margin:0 0 20px}
+.customer-app .profile-packages{display:grid;grid-template-columns:minmax(0,1fr);gap:18px}
 .customer-app .profile-package{background:#fff;border:1px solid #d6d9ce;border-radius:14px;padding:22px}
 .customer-app .profile-package.selected{border-color:#60734f;box-shadow:inset 0 0 0 1px #60734f}
-.customer-app .profile-package h3{margin:0;font-size:19px}
+.customer-app .profile-package h3{margin:0;font-size:17px}
 .customer-app .profile-package p{font-size:14px}
 .customer-app .profile-status{font-size:12px;padding:5px 10px;background:#eeefe8;border-radius:20px;color:#405137}
 .customer-app .profile-progress{display:grid;grid-template-columns:repeat(3,1fr);gap:12px;padding:18px 0;border-top:1px solid #eeefe8;border-bottom:1px solid #eeefe8}
@@ -58,14 +58,52 @@
 .customer-app .calendar-legend i{display:inline-block;width:15px;height:15px;border:1px solid;border-radius:4px;flex-shrink:0}
 .customer-app .calendar-legend .legend-own{background:#ffe2bc;border-color:#ce8a39}
 .customer-app .calendar-legend .legend-available{background:#e2eddf;border-color:#91b883}
-.customer-app .calendar-legend .legend-unavailable{background:#f5dfdc;border-color:#cf958c}
+.customer-app .calendar-legend .legend-unavailable{background:#ecece9;border-color:#d2d2cb}
 .customer-app .calendar-legend .legend-chosen{background:#e2eddf;border:2px solid #405137}
 .customer-app .date-slot.customer-slot-own,.customer-app .date-slot.customer-slot-own:disabled{background:#ffe2bc;border-color:#ce8a39;color:#794609;opacity:1}
 .customer-app .date-slot.customer-slot-available,.customer-app .date-slot.customer-slot-available:disabled{background:#e2eddf;border-color:#91b883;color:#31512a;opacity:1}
-.customer-app .date-slot.customer-slot-unavailable,.customer-app .date-slot.customer-slot-unavailable:disabled{background:#f5dfdc;border-color:#cf958c;color:#843f34;opacity:1}
+.customer-app .date-slot.customer-slot-unavailable,.customer-app .date-slot.customer-slot-unavailable:disabled{background:#ecece9;border-color:#d2d2cb;color:#686b63;opacity:1}
 .customer-app .date-slot.customer-slot-available.selected{background:#d8e9d1;color:#31512a;box-shadow:inset 0 0 0 2px #405137;border-color:#405137}
 .customer-app .date-slot:focus-visible{outline:2px solid #405137;outline-offset:3px}
 .customer-app #choose-dates{scroll-margin-top:100px}
 .customer-app .new-package-panel>summary{font-size:20px;color:#405137;cursor:pointer}
 @media(max-width:600px){.customer-app .profile-packages{grid-template-columns:1fr}.customer-app .profile-package{padding:16px}}
 .customer-app #profile,.customer-app #new-package{scroll-margin-top:100px}
+
+.customer-app .customer-contact{text-align:center}
+.customer-app .customer-contact .row{justify-content:center;margin-top:18px}
+
+.customer-app .my-bookings>h2{font-size:24px}
+
+.customer-app .profile-package p{font-size:13px}
+.customer-app .profile-progress strong{font-size:24px}
+.customer-app .profile-progress span{font-size:11px}
+.customer-app .profile-status{font-size:11px}
+.customer-app .customer-profile .status-note{font-size:12px}
+.customer-app .my-bookings .booking-row strong{font-size:14px}
+.customer-app .my-bookings .booking-row p{font-size:12px}
+.booking-page .customer-app .profile-package .btn,
+.booking-page .customer-app .my-bookings .btn{font-size:13px}
+
+.customer-app .profile-package{padding:16px 20px}
+.customer-app .profile-package p{margin:8px 0}
+.customer-app .profile-progress{padding:10px 0}
+.customer-app .profile-progress strong{font-size:28px}
+@media(max-width:600px){.customer-app .profile-package{padding:12px 16px}}
+
+.customer-app .my-packages-heading{display:flex;align-items:center;flex-wrap:wrap;gap:12px;margin-bottom:20px}
+.customer-app .my-packages-heading h2{margin:0}
+.customer-app .profile-status.active-badge{background:#d3e8c9;color:#2e5426;border:1px solid #9cbd8e;font-weight:600}
+.customer-app .profile-package{background:#fff;border-color:#dddcd3}
+.customer-app .profile-package.selected{background:#f7f9f4;border-color:#a9b79c;box-shadow:inset 0 0 0 1px #a9b79c}
+.customer-app .request-dates{list-style:none;padding:0;max-width:560px}
+.customer-app .request-dates li{display:flex;justify-content:space-between;align-items:center;gap:16px;border-bottom:1px solid #e5e2da;padding:8px 0}
+.customer-app .package-request h2{font-size:26px}
+
+.customer-app .date-slot{height:88px;min-height:88px;display:flex;flex-direction:column;align-items:center;justify-content:center}
+.customer-app .date-slot small{line-height:1.3}
+
+.customer-app.group-calendar .date-slot{height:78px;min-height:78px;padding:6px 4px}
+
+.customer-app .date-slot strong{line-height:1.2}
+.customer-app .date-slot small{font-size:12px;line-height:1.15;margin-top:2px;max-width:100%;overflow-wrap:anywhere}

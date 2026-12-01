@@ -1,3 +1,4 @@
+import { validatePreferredDates } from './packageRequests.js';
 import { PRODUCTS, createDemo, bookDemo, cancelDemo, expiryFor, holdsSlot, saveAdminDemo, deleteAdminDemo, seedAdminWeek } from './model.js';
 const env=import.meta.env || {};
 const url=env.VITE_SUPABASE_URL?.replace(/\/$/,''), key=env.VITE_SUPABASE_PUBLISHABLE_KEY;
@@ -50,9 +51,28 @@ export async function selectPackage(productId){
   const pkg={id:crypto.randomUUID(),customer_id:'demo-customer',product_id:productId,status:'active',remaining:p.sessions,expires_at:expiryFor(p),created_at:new Date().toISOString()};
   s.packages.push(pkg);persist();return pkg.id;
 }
+export async function requestPackageWithDates(productId,slotIds){
+  if(isLive)return rpc('request_package_with_dates',{p_product:productId,p_slots:slotIds});
+  const s=demoState(),p=s.products.find(p=>p.id===productId);
+  validatePreferredDates(p,slotIds,s.slots,s.bookings,'demo-customer');
+  if(s.packages.some(pkg=>pkg.customer_id==='demo-customer'&&pkg.product_id===productId&&pkg.status==='active'&&pkg.remaining>0&&(!pkg.expires_at||Date.parse(pkg.expires_at)>Date.now())))throw new Error('You already have an active package of this type. Choose its remaining dates from your profile.');
+  let pkg=s.packages.find(pkg=>pkg.customer_id==='demo-customer'&&pkg.product_id===productId&&pkg.status==='pending');
+  if(!pkg){pkg={id:crypto.randomUUID(),customer_id:'demo-customer',product_id:productId,status:'pending',remaining:p.sessions,expires_at:null,created_at:new Date().toISOString()};s.packages.push(pkg);}
+  pkg.preferred_slot_ids=[...slotIds];persist();return pkg.id;
+}
 export async function reserve(packageId,slotId){if(isLive)return rpc('reserve_slot',{p_package:packageId,p_slot:slotId});const result=bookDemo(demoState(),packageId,slotId);persist();return result.id;}
 export async function cancelBooking(id,admin){if(isLive)return rpc('cancel_booking',{p_booking:id});const refunded=cancelDemo(demoState(),id,admin);persist();return refunded;}
-export async function activatePackage(id){if(isLive)return rpc('activate_package',{p_package:id});const s=demoState(),pkg=s.packages.find(x=>x.id===id),p=s.products.find(x=>x.id===pkg.product_id);pkg.status='active';pkg.expires_at=expiryFor(p);persist();}
+export async function activatePackage(id){
+  if(isLive)return rpc('approve_package_request',{p_package:id});
+  const s=demoState(),backup=structuredClone(s),pkg=s.packages.find(p=>p.id===id);
+  if(!pkg||pkg.status!=='pending')return;
+  try{
+    const p=s.products.find(p=>p.id===pkg.product_id);
+    pkg.status='active';pkg.expires_at=expiryFor(p);
+    for(const slotId of pkg.preferred_slot_ids||[])saveAdminDemo(s,{slot_id:slotId,customer_id:pkg.customer_id,format:p.kind,status:'confirmed',package_id:pkg.id});
+    persist();
+  }catch(error){demo=backup;throw error;}
+}
 export async function saveSlot(slot){
   if(isLive)return rpc('save_calendar_slot',{p_id:slot.id||null,p_start:slot.starts_at,p_kind:slot.kind,p_open:slot.is_open});
   const s=demoState(),start=Date.parse(slot.starts_at),end=start+3600000;

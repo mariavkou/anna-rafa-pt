@@ -15,6 +15,12 @@ export function customerSlotState(slot, bookings, customerId, now = Date.now()) 
   return slot.is_open && Date.parse(slot.starts_at) > now && reserved < slot.capacity ? 'available' : 'unavailable';
 }
 
+export function customerBookingSlotState(slot, bookings, customerId, product, now = Date.now()) {
+  if (!product || !compatible(product, slot)) return 'unavailable';
+  const state = customerSlotState(slot, bookings, customerId, now);
+  return state === 'own' ? 'unavailable' : state;
+}
+
 export function packageForSlot(slot, packages, products, preferredId, now = Date.now()) {
   return [...packages].sort((a,b) => Number(b.id === preferredId) - Number(a.id === preferredId)).find(pkg => {
     const product = products.find(p => p.id === pkg.product_id);

@@ -142,5 +142,38 @@ await db.query("insert into public.bookings(customer_id,package_id,slot_id,forma
 assert.ok((await customer('select * from public.calendar_slots()')).rows.some(s=>s.id===historySlot));
 assert.ok(!(await as(users[2],'select * from public.calendar_slots()')).rows.some(s=>s.id===historySlot));
 assert.ok(!(await as(null,'select * from public.calendar_slots()')).rows.some(s=>s.id===historySlot));
+// Preferred dates are proposals; approval books all dates or rolls everything back.
+await db.exec('reset role');
+await db.exec(await readFile(new URL('../supabase/migrations/202612010002_package_date_requests.sql',import.meta.url),'utf8'));
+const preferred=[];
+for(const days of [400,402]){
+ const start=new Date(Date.parse(now)+days*86400000).toISOString();
+ await admin("select public.save_calendar_slot(null,$1,'personal',true)",[start]);
+ preferred.push((await admin("select id from public.calendar_slots where starts_at=$1",[start])).rows[0].id);
+}
+const requester=(sql,args)=>as(users[8],sql,args);
+const requestId=(await requester("select public.request_package_with_dates('online-5',$1) as id",[preferred])).rows[0].id;
+assert.equal((await requester('select status from public.customer_packages where id=$1',[requestId])).rows[0].status,'pending');
+assert.equal((await requester('select * from public.bookings')).rows.length,0);
+await assert.rejects(()=>requester('select public.approve_package_request($1)',[requestId]),/Admin access/);
+await assert.rejects(()=>as(null,"select public.request_package_with_dates('online-5',$1)",[preferred]),/permission denied/);
+await assert.rejects(()=>requester("select public.request_package_with_dates('online-5',$1)",[[preferred[0],preferred[0]]]),/only once/);
+await db.exec('reset role');
+await db.query('update public.calendar_slots set is_open=false where id=$1',[preferred[1]]);
+await assert.rejects(()=>admin('select public.approve_package_request($1)',[requestId]),/open future/);
+assert.equal((await requester('select * from public.bookings')).rows.length,0);
+let requestRow=(await requester('select * from public.customer_packages where id=$1',[requestId])).rows[0];
+assert.equal(requestRow.status,'pending');assert.equal(requestRow.remaining,5);
+await db.exec('reset role');await db.query('update public.calendar_slots set is_open=true where id=$1',[preferred[1]]);
+await admin('select public.approve_package_request($1)',[requestId]);
+requestRow=(await requester('select * from public.customer_packages where id=$1',[requestId])).rows[0];
+assert.equal(requestRow.status,'active');assert.equal(requestRow.remaining,3);
+assert.equal((await requester("select * from public.bookings where package_id=$1 and status='confirmed'",[requestId])).rows.length,2);
+await admin('select public.approve_package_request($1)',[requestId]);
+assert.equal((await requester('select remaining from public.customer_packages where id=$1',[requestId])).rows[0].remaining,3);
+const later=(await requester("select public.request_package_with_dates('online-20','{}') as id")).rows[0].id;
+await admin('select public.approve_package_request($1)',[later]);
+assert.equal((await requester('select remaining from public.customer_packages where id=$1',[later])).rows[0].remaining,20);
+console.log('Preferred-date requests passed: optional dates, permissions, duplicate rejection, atomic approval rollback and idempotent activation.');
 console.log('PostgreSQL migration executed successfully. Passed pending-package activation, duplicate request, role protection, ownership/RLS, batch rollback, credits, move/cancel, six-seat limit, anonymous counts/privacy, overlap rejection, admin-only guest management, confirmation, edit/delete credit accounting, and roster privacy.');
 await db.close();

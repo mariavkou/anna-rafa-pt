@@ -197,3 +197,59 @@ test('customer calendar shows own group and personal bookings above capacity and
  assert.equal(packageForSlot(group,[{...packages[1],remaining:0}],PRODUCTS,'',now),undefined);
  assert.equal(packageForSlot(group,[{...packages[1],expires_at:new Date(now+1000).toISOString()}],PRODUCTS,'',now),undefined);
 });
+
+test('preferred package dates allow none and reject duplicate, excessive, full and incompatible dates',async()=>{
+ const {validatePreferredDates}=await import('../src/booking/packageRequests.js');
+ const product=PRODUCTS.find(p=>p.id==='online-5');
+ const slot={id:'a',starts_at:new Date(now+86400000).toISOString(),kind:'personal',capacity:1,is_open:true};
+ assert.doesNotThrow(()=>validatePreferredDates(product,[],[],[],'me',now));
+ assert.doesNotThrow(()=>validatePreferredDates(product,['a'],[slot],[],'me',now));
+ assert.throws(()=>validatePreferredDates(product,['a','a'],[slot],[],'me',now),/once/);
+ assert.throws(()=>validatePreferredDates(product,Array.from({length:6},(_,i)=>String(i)),[],[],'me',now),/no more/);
+ assert.throws(()=>validatePreferredDates(product,['a'],[{...slot,kind:'group'}],[],'me',now),/future date/);
+ assert.throws(()=>validatePreferredDates(product,['a'],[{...slot,is_open:false}],[],'me',now),/future date/);
+ assert.throws(()=>validatePreferredDates(product,['a'],[{...slot,reserved:1}],[],'me',now),/fully booked/);
+ assert.throws(()=>validatePreferredDates(PRODUCTS.find(p=>p.kind==='group'),['a'],[{...slot,kind:'group',capacity:6}],[{slot_id:'a',customer_id:'me',status:'pending'}],'me',now),/already have/);
+});
+
+test('preview package requests remain pending until admin approves dates and credits atomically',async()=>{
+ const previous=globalThis.localStorage;
+ const storage=new Map();globalThis.localStorage={getItem:k=>storage.get(k)||null,setItem:(k,v)=>storage.set(k,v)};
+ try{
+  const api=await import('../src/booking/api.js?package-request-test');
+  const initial=await api.snapshot();
+  const dates=initial.slots.filter(s=>s.kind==='personal'&&Date.parse(s.starts_at)>Date.now()+86400000).slice(0,2);
+  const id=await api.requestPackageWithDates('online-5',dates.map(s=>s.id));
+  let state=await api.adminSnapshot(),pkg=state.packages.find(p=>p.id===id);
+  assert.equal(pkg.status,'pending');assert.equal(pkg.remaining,5);assert.equal(state.bookings.length,0);
+  assert.equal(await api.requestPackageWithDates('online-5',dates.map(s=>s.id)),id);
+  await api.saveSlot({...dates[1],is_open:false});
+  await assert.rejects(()=>api.activatePackage(id),/open future/);
+  state=await api.adminSnapshot();assert.equal(state.packages.find(p=>p.id===id).status,'pending');assert.equal(state.bookings.length,0);
+  await api.saveSlot({...dates[1],is_open:true});
+  await api.activatePackage(id);await api.activatePackage(id);
+  state=await api.adminSnapshot();pkg=state.packages.find(p=>p.id===id);
+  assert.equal(pkg.status,'active');assert.equal(pkg.remaining,3);assert.equal(state.bookings.filter(b=>b.package_id===id&&b.status==='confirmed').length,2);
+  const later=await api.requestPackageWithDates('online-20',[]);await api.activatePackage(later);
+  assert.equal((await api.adminSnapshot()).packages.find(p=>p.id===later).remaining,20);
+ }finally{globalThis.localStorage=previous;}
+});
+
+test('booking calendar enables only available slots matching the selected package format',async()=>{
+ const {customerBookingSlotState}=await import('../src/booking/customerProfile.js');
+ const groupProduct=PRODUCTS.find(p=>p.kind==='group'),personalProduct=PRODUCTS.find(p=>p.kind==='online');
+ const personal={id:'p',starts_at:new Date(now+86400000).toISOString(),kind:'personal',capacity:1,is_open:true,reserved:0};
+ const group={...personal,id:'g',kind:'group',capacity:6};
+ for(const kind of ['online','person','duo']){
+  const product=PRODUCTS.find(p=>p.kind===kind);
+  assert.equal(customerBookingSlotState(personal,[],'me',product,now),'available');
+  assert.equal(customerBookingSlotState(group,[],'me',product,now),'unavailable');
+ }
+ assert.equal(customerBookingSlotState(group,[],'me',groupProduct,now),'available');
+ assert.equal(customerBookingSlotState(personal,[],'me',groupProduct,now),'unavailable');
+ assert.equal(customerBookingSlotState({...group,reserved:5},[],'me',groupProduct,now),'available');
+ assert.equal(customerBookingSlotState({...group,reserved:6},[],'me',groupProduct,now),'unavailable');
+ assert.equal(customerBookingSlotState({...personal,starts_at:new Date(now-1).toISOString()},[],'me',personalProduct,now),'unavailable');
+ assert.equal(customerBookingSlotState({...personal,reserved:1},[],'me',personalProduct,now),'unavailable');
+ assert.equal(customerBookingSlotState(personal,[{slot_id:'p',customer_id:'me',status:'confirmed'}],'me',personalProduct,now),'unavailable');
+});

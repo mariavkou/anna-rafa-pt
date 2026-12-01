@@ -87,3 +87,9 @@ Apply `supabase/migrations/202612010001_customer_calendar_history.sql` in the Su
 Signed-in navigation contains Profile, Book new package and Sign out. Profile is the default destination after sign-in and when opening the homepage with a saved session. Book new package opens the package chooser directly. Signing out clears the local session and returns to the public homepage.
 
 Customer routes are `/profile` (sign-in and customer profile) and `/booking` (package selection and booking dates). Old `/bookings.html` links redirect to the appropriate clean route. Vite serves both routes directly; the production build also emits `profile/index.html` and `booking/index.html` for static hosting. The current Vite base is `/`; host this build at the domain root.
+
+## Package activation requests with preferred dates
+
+On `/booking`, package cards select a draft; only the activation request button submits it. Customers may include preferred dates or leave them all for later. Requests remain pending and do not hold calendar places or deduct credits. Pending requests can be updated by selecting the same package again. The new-package page shows the request summary instead of My bookings; bookings remain on `/profile`.
+
+Apply `supabase/migrations/202612010002_package_date_requests.sql` after earlier migrations. It adds preferred dates, authenticated request validation, and an admin approval operation. Admin package requests list these dates; “Activate & confirm dates” activates and creates confirmed bookings in one transaction, rechecking capacity and package validity. If any date fails, the request stays pending and no bookings or credits change. Requests without dates activate normally. No payment is processed.
