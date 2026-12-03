@@ -18,8 +18,10 @@ export function customerSlotState(slot, bookings, customerId, now = Date.now()) 
   return slot.is_open && Date.parse(slot.starts_at) > now && reserved < slot.capacity ? 'available' : 'unavailable';
 }
 
-export function customerBookingSlotState(slot, bookings, customerId, product, now = Date.now()) {
+export function customerBookingSlotState(slot, bookings, customerId, product, now = Date.now(), selectedIds = []) {
   if (!product || !compatible(product, slot)) return 'unavailable';
+  if(selectedIds.includes(slot.id))return 'available';
+  if(new Set(selectedIds).size>=product.sessions)return 'unavailable';
   const state = customerSlotState(slot, bookings, customerId, now);
   return state === 'own' ? 'unavailable' : state;
 }

@@ -1,4 +1,3 @@
-import { handleSectionNavigation } from "./sectionNavigation";
 import { StrictMode, useEffect, useState } from "react";
 import { createRoot } from "react-dom/client";
 import { currentUser } from "./booking/api";
@@ -28,10 +27,9 @@ function BookingsPage(){
     <Navbar homePage="/" />
     <main className="booking-page" style={{ minHeight: "calc(100vh - 80px)" }}>
       <div className="booking-inner">
-        {!user&&<a className="price-chip" href="/#pricing" onClick={handleSectionNavigation}>Back to training &amp; pricing</a>}
         <div className="eyebrow" style={{ marginTop: 28 }}>{user?"Your training space":"Let’s train together"}</div>
-        <h1 style={{ fontFamily: "Georgia, serif", fontSize: "clamp(35px, 5vw, 58px)", fontWeight: 400, margin: "12px 0 24px" }}>{view==="profile"?(user?(customerName||user.user_metadata?.name||"My calendar"):"My calendar"):view==="bookings"?"My bookings":"Book a new package"}</h1>
-        <BookingCalendar onProfileNameChange={setCustomerName} view={view} trainingType={trainingType} initialTab={new URLSearchParams(window.location.search).get("tab") === "group" ? "group" : "personal"} />
+        <h1 style={{ fontFamily: "Georgia, serif", fontSize: "clamp(35px, 5vw, 58px)", fontWeight: 400, margin: "12px 0 24px" }}>{view==="profile"?(user?(customerName||user.user_metadata?.name||"My calendar"):"Book a new package"):view==="bookings"?"My bookings":"Book a new package"}</h1>
+        <BookingCalendar onProfileNameChange={setCustomerName} view={view==='profile'&&!user?'booking':view} trainingType={trainingType} initialTab={new URLSearchParams(window.location.search).get("tab") === "group" ? "group" : "personal"} />
       </div>
     </main>
   </>;

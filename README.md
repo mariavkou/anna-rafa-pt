@@ -111,3 +111,9 @@ My packages includes both pending requests and active packages. Pending preferre
 Apply `supabase/migrations/202612030004_customer_rescheduling.sql` to enable live customer date changes for active packages. Ownership, capacity, format, validity and the 24-hour cutoff for confirmed bookings are checked server-side. Moving uses the same allocated credit and sends the new date back for Anna's confirmation. Manual bookings without a customer package must be changed by Anna.
 
 Apply `supabase/migrations/202612030005_customer_cancellation_policy.sql` to enforce the 24-hour cancellation/rescheduling policy for all customer bookings, pending or confirmed. Customer cancellation buttons disable inside the cutoff; the database independently rejects late attempts without changing credits or bookings. Admin cancellations remain available and may return credits. Pending package date proposals are not reservations and may still be removed before activation. The full policy appears on customer calendar, booking and My bookings pages.
+
+## Guest package requests
+
+Signed-out `/profile` offers package/date selection without an account. Request activation opens a name/email modal; successful submission shows a confirmation and Done returns to a fresh `/profile`. An account is optional. No automatic email is sent: Anna reviews the private request in Packages and contacts the guest using the supplied email. Guest requested dates also appear pending in Anna’s calendar. Guest requests do not reserve capacity, allocate credits or create login accounts.
+
+Apply `supabase/migrations/202612030006_guest_package_requests.sql`. Anonymous submission validates the contact details, package, format, dates and capacity. Contact details are admin-only; anonymous users cannot list requests or retrieve another visitor’s request. A submission token prevents duplicate requests on retry. Local preview saves requests in this browser only and excludes them from the customer snapshot.

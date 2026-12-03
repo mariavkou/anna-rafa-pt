@@ -12,3 +12,9 @@ export function validatePreferredDates(product, ids, slots, bookings, customerId
     if (held.some(b => b.customer_id === customerId)) throw new Error('You already have a booking on a selected date.');
   }
 }
+
+export function validateGuestContact(name,email) {
+  if(!name?.trim()||name.trim().length>150)throw new Error('Enter your full name.');
+  if(!email||email.trim().length>254||!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email.trim()))throw new Error('Enter a valid email address.');
+  return {name:name.trim(),email:email.trim().toLowerCase()};
+}

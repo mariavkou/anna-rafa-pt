@@ -1,5 +1,5 @@
 import { rescheduleCustomerDemo } from './customerProfile.js';
-import { validatePreferredDates } from './packageRequests.js';
+import { validatePreferredDates, validateGuestContact } from './packageRequests.js';
 import { PRODUCTS, createDemo, bookDemo, cancelDemo, expiryFor, holdsSlot, saveAdminDemo, deleteAdminDemo, seedAdminWeek } from './model.js';
 const env=import.meta.env || {};
 const url=env.VITE_SUPABASE_URL?.replace(/\/$/,''), key=env.VITE_SUPABASE_PUBLISHABLE_KEY;
@@ -18,7 +18,7 @@ async function request(path,method='GET',body,authenticated=true) {
   if(authenticated && session) headers.Authorization=`Bearer ${session.access_token}`;
   const response=await fetch(url+path,{method,headers,...(body?{body:JSON.stringify(body)}:{})});
   const data=await response.json().catch(()=>null);
-  if(!response.ok) throw new Error(data?.message||data?.msg||data?.error_description||'The booking service could not complete this request.');
+  if(!response.ok){const error=new Error(data?.message||data?.msg||data?.error_description||'The booking service could not complete this request.');error.code=data?.code;throw error;}
   return data;
 }
 const rpc=(name,body)=>request(`/rest/v1/rpc/${name}`,'POST',body);
@@ -31,11 +31,11 @@ export async function signOut(){try{if(session)await request('/auth/v1/logout','
 let demo;
 function demoState(){
   try{const saved=localStorage.getItem(demoKey);if(saved)demo=JSON.parse(saved);}catch{/* Use the in-memory preview if storage is unavailable. */}
-  demo ||= createDemo();demo.products=structuredClone(PRODUCTS);demo.guest_customers ||= [];return demo;
+  demo ||= createDemo();demo.products=structuredClone(PRODUCTS);demo.guest_customers ||= [];demo.guest_package_requests ||= [];return demo;
 }
 function persist(){try{localStorage.setItem(demoKey,JSON.stringify(demo));}catch{/* Usable for this session. */}}
 export async function snapshot(){
-  if(!isLive){const s=structuredClone(demoState());s.slots.forEach(slot=>slot.reserved=s.bookings.filter(b=>b.slot_id===slot.id&&holdsSlot(b.status)).length);s.bookings=s.bookings.filter(b=>b.customer_id==='demo-customer');s.packages=s.packages.filter(p=>p.customer_id==='demo-customer');s.profiles=s.profiles.filter(p=>p.id==='demo-customer');delete s.guest_customers;return s;}
+  if(!isLive){const s=structuredClone(demoState());s.slots.forEach(slot=>slot.reserved=s.bookings.filter(b=>b.slot_id===slot.id&&holdsSlot(b.status)).length);s.bookings=s.bookings.filter(b=>b.customer_id==='demo-customer');s.packages=s.packages.filter(p=>p.customer_id==='demo-customer');s.profiles=s.profiles.filter(p=>p.id==='demo-customer');delete s.guest_customers;delete s.guest_package_requests;return s;}
   const [products,slots,packages,bookings,profiles]=await Promise.all([
     request('/rest/v1/products?select=*&order=kind,sessions'),rpc('calendar_slots',{}),
     session?request('/rest/v1/customer_packages?select=*&order=created_at.desc'):[],
@@ -111,11 +111,12 @@ export async function reserveDates(packageId,slotIds){
 export async function adminSnapshot(){
   if(!isLive)return structuredClone(demoState());
   const slots=await rpc('admin_calendar_slots',{}); // Authorize before reading admin data.
-  const [products,packages,bookings,profiles,guest_customers]=await Promise.all([
+  const [products,packages,bookings,profiles,guest_customers,guest_package_requests]=await Promise.all([
     request('/rest/v1/products?select=*&order=kind,sessions'),request('/rest/v1/customer_packages?select=*&order=created_at.desc'),
     request('/rest/v1/bookings?select=*&order=created_at.desc'),request('/rest/v1/profiles?select=*'),request('/rest/v1/guest_customers?select=*&order=name'),
+    request('/rest/v1/guest_package_requests?select=*&order=created_at.desc').catch(error=>{if(['PGRST205','42P01'].includes(error.code))return [];throw error;}),
   ]);
-  return {products,slots,packages,bookings,profiles,guest_customers};
+  return {products,slots,packages,bookings,profiles,guest_customers,guest_package_requests};
 }
 export async function adminSaveBooking(values){
   if(values.second_customer){
@@ -144,4 +145,13 @@ export async function ensureAdminWeek(week){
 export async function rescheduleCustomerBooking(bookingId,targetId){
   if(isLive)return rpc('customer_reschedule_booking',{p_booking:bookingId,p_target:targetId});
   rescheduleCustomerDemo(demoState(),bookingId,targetId);persist();
+}
+
+export async function requestGuestPackage({token,name,email,productId,slotIds}){
+  const contact=validateGuestContact(name,email);
+  if(isLive)return request('/rest/v1/rpc/request_guest_package','POST',{p_token:token,p_name:contact.name,p_email:contact.email,p_product:productId,p_slots:slotIds},false);
+  const s=demoState();
+  if(s.guest_package_requests.some(r=>r.request_token===token))return;
+  validatePreferredDates(s.products.find(p=>p.id===productId),slotIds,s.slots,s.bookings,'guest-request');
+  s.guest_package_requests.push({id:crypto.randomUUID(),request_token:token,...contact,product_id:productId,preferred_slot_ids:[...slotIds],status:'pending',created_at:new Date().toISOString()});persist();
 }

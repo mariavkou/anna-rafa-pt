@@ -15,6 +15,9 @@ export default function BookingCalendar({onProfileNameChange,view='profile',trai
   const [packageId,setPackageId]=useState(''),[selectedProductId,setSelectedProductId]=useState(''),[chosen,setChosen]=useState([]),[week,setWeek]=useState(monday());
   const [busy,setBusy]=useState(false),[notice,setNotice]=useState(''),[error,setError]=useState('');
   const [cancelTarget,setCancelTarget]=useState(null);
+  const [guestModal,setGuestModal]=useState(false),[guestSent,setGuestSent]=useState(false);
+  const [guestName,setGuestName]=useState(''),[guestEmail,setGuestEmail]=useState(''),[guestError,setGuestError]=useState('');
+  const [guestToken,setGuestToken]=useState(()=>crypto.randomUUID());
   const [focusedSlot,setFocusedSlot]=useState(''),[moving,setMoving]=useState(null);
   const profile=data.profiles.find(p=>p.id===user?.id);
   useEffect(()=>{onProfileNameChange?.(profile?.name||'');},[profile?.name,onProfileNameChange]);
@@ -70,7 +73,7 @@ export default function BookingCalendar({onProfileNameChange,view='profile',trai
     const pending=packages.find(p=>p.product_id===id&&p.status==='pending');
     setSelectedProductId(id);setPackageId(pending?.id||'');setChosen(pending?.preferred_slot_ids||[]);setNotice('');setError('');
   }
-  async function submitPackageRequest(){await run(async()=>{
+  async function submitPackageRequest(){if(!user){setGuestError('');setGuestModal(true);return;}await run(async()=>{
     const id=await api.requestPackageWithDates(selectedProduct.id,chosen);
     await refresh();setPackageId(id);
     setNotice('Request sent — waiting for Anna’s confirmation. Your selected dates are included in the request. You can still add more dates and update it.');
@@ -94,7 +97,7 @@ export default function BookingCalendar({onProfileNameChange,view='profile',trai
     }
     if(chosen.includes(s.id)){setChosen(chosen.filter(id=>id!==s.id));return;}
     if(view==='booking'){
-      if(customerBookingSlotState(s,data.bookings,customerId,selectedProduct)!=='available'){setError('Choose an available date for your selected training format.');return;}
+      if(customerBookingSlotState(s,data.bookings,customerId,selectedProduct,Date.now(),chosen)!=='available'){setError('Choose an available date for your selected training format.');return;}
       if(!selectedProduct||!compatible(selectedProduct,s)){setError('Choose a date matching your selected training format.');return;}
       if(chosen.length>=selectedProduct.sessions){setError('You have selected all sessions included in this package.');return;}
       setError('');setChosen([...chosen,s.id]);return;
@@ -124,7 +127,7 @@ export default function BookingCalendar({onProfileNameChange,view='profile',trai
   const focusedBooking=data.bookings.find(b=>b.slot_id===focusedSlot&&b.customer_id===customerId&&holdsSlot(b.status));
   const focusedRequest=pendingPackageForSlot(focusedSlot,ownPackages,customerId);
   const focusedCalendarSlot=weeklySlots.find(s=>s.id===focusedSlot)||slot(focusedSlot);
-  const focusedState=focusedCalendarSlot?(view==='profile'?customerCalendarState(focusedCalendarSlot,data.bookings,ownPackages,customerId,Date.now(),data.products):focusedBooking||focusedRequest?'own':customerBookingSlotState(focusedCalendarSlot,data.bookings,customerId,selectedProduct)):'unavailable';
+  const focusedState=focusedCalendarSlot?(view==='profile'?customerCalendarState(focusedCalendarSlot,data.bookings,ownPackages,customerId,Date.now(),data.products):focusedBooking||focusedRequest?'own':customerBookingSlotState(focusedCalendarSlot,data.bookings,customerId,selectedProduct,Date.now(),chosen)):'unavailable';
   const [slotPackageId,setSlotPackageId]=useState('');
   const slotPackages=focusedCalendarSlot?eligibleCustomerPackages(focusedCalendarSlot,ownPackages,data.products,customerId):[];
   const slotPackage=slotPackages.find(p=>p.id===slotPackageId)||slotPackages.find(p=>p.id===packageId)||slotPackages[0];
@@ -141,7 +144,7 @@ export default function BookingCalendar({onProfileNameChange,view='profile',trai
   return <div className={`booking-calendar calendar-app customer-app ${format==='group'?'group-calendar':''}`}>
     <div className="mode-note">{api.isLive?'Bookings · Payments are not enabled. New packages are activated by Anna.':'LOCAL PREVIEW · Example availability. Saved only in this browser; no real booking or payment.'}</div>
     {!api.isLive&&<p className="status-note">Anna’s tools are on a separate page: <a href="./admin.html">Open admin preview</a>.</p>}
-    {api.isLive&&!user&&<AccountForm busy={busy} onSubmit={(values)=>run(async()=>{const signed=await api.authenticate(values.email,values.password,values.signup,values.name);setUser(api.currentUser());setPackageId('');setSelectedProductId('');await refresh();if(signed){window.location.replace('/profile');return;}setNotice('Check your email to confirm your account, then sign in here.');})}/>}
+    {api.isLive&&!user&&<details className="panel optional-account"><summary>Already have an account? Sign in</summary><AccountForm busy={busy} onSubmit={(values)=>run(async()=>{const signed=await api.authenticate(values.email,values.password,values.signup,values.name);setUser(api.currentUser());setPackageId('');setSelectedProductId('');await refresh();if(signed){window.location.replace('/profile');return;}setNotice('Check your email to confirm your account, then sign in here.');})}/></details>}
 
 
     {error&&<div className="message warn" role="alert">{error}</div>}
@@ -157,9 +160,9 @@ export default function BookingCalendar({onProfileNameChange,view='profile',trai
 
         <div className="package-choices">{offers.map(p=><article className={`smallcard ${selectedProduct?.id===p.id?'selected':''}`} key={p.id}>
           <span className="pill">{productLabel(p)}</span><strong>{money(p.price)}</strong><p>{p.id==='online-10-member'?'For existing Online Group members. Anna confirms eligibility before activation.':p.validity_months?`Valid ${p.validity_months} months from activation`:'Package terms confirmed with Anna'}{format==='duo'?' · Total for both participants':''}</p>
-          <button className="btn primary" disabled={busy||(api.isLive&&!user)} onClick={()=>choosePackage(p.id)}>{selectedProduct?.id===p.id?'Selected':'Select package'}</button>
+          <button className="btn primary" disabled={busy} onClick={()=>choosePackage(p.id)}>{selectedProduct?.id===p.id?'Selected':'Select package'}</button>
         </article>)}</div>
-        {api.isLive&&!user&&<p className="status-note">Sign in or create an account to request package activation. Use your profile to book remaining dates on an active package.</p>}
+        {api.isLive&&!user&&<p className="status-note">You can request a package without an account. We’ll ask for your name and email when you submit.</p>}
         {format==='online'&&<p className="status-note">Existing Online Group members attending at least twice weekly may qualify for the 10-session Online Personal package at CHF 750. Select the Group Members package above; Anna will confirm eligibility before activating it.</p>}
         {(format==='person'||format==='duo')&&<p className="status-note">Private gym or studio training is arranged individually, with pricing upon request depending on location and studio fees. Travel fees may apply outside Thalwil and nearby areas.</p>}
         {format==='group'&&<p className="status-note">Greek-speaking classes · up to 6 people. One reservation uses one class. All times are in Switzerland local time.</p>}
@@ -176,7 +179,7 @@ export default function BookingCalendar({onProfileNameChange,view='profile',trai
         <div className="calendar-scroll"><div className="date-grid">{weekDays.map(day=><div className="calendar-day" key={day}><h3>{prettyDate(`${day}T12:00Z`)}</h3>{weeklySlots.filter(s=>dayKey(s.starts_at)===day).sort((a,b)=>Date.parse(a.starts_at)-Date.parse(b.starts_at)).map(s=>{
           const requestedPackage=pendingPackageForSlot(s.id,ownPackages,customerId);
           const own=customerSlotState(s,data.bookings,customerId)==='own';
-          const state=view==='profile'?customerCalendarState(s,data.bookings,ownPackages,customerId,Date.now(),data.products):own||requestedPackage?'own':customerBookingSlotState(s,data.bookings,customerId,selectedProduct);
+          const state=view==='profile'?customerCalendarState(s,data.bookings,ownPackages,customerId,Date.now(),data.products):own||requestedPackage?'own':customerBookingSlotState(s,data.bookings,customerId,selectedProduct,Date.now(),chosen);
           const booking=data.bookings.find(b=>b.slot_id===s.id&&b.customer_id===customerId&&holdsSlot(b.status));
           const pkg=ownPackages.find(p=>p.id===booking?.package_id)||requestedPackage;
           const label=FORMATS.find(f=>f.id===(booking?.format||product(pkg?.product_id)?.kind))?.label || (s.kind==='group'?'Online Group':'Personal / Duo');
@@ -197,7 +200,7 @@ export default function BookingCalendar({onProfileNameChange,view='profile',trai
             {moving?<button className="btn primary" disabled={busy} onClick={()=>pickCalendarDate(focusedCalendarSlot)}>Move booking here</button>:view==='booking'?<button className="btn primary" disabled={busy} onClick={()=>{pickCalendarDate(focusedCalendarSlot);setFocusedSlot('');}}>{chosen.includes(focusedSlot)?'Remove selected date':'Select this date'}</button>:<>
               {slotPackages.length?<><label>Use package<select value={slotPackage.id} disabled={busy} onChange={event=>setSlotPackageId(event.target.value)}>{slotPackages.map(pkg=><option key={pkg.id} value={pkg.id}>{FORMATS.find(f=>f.id===product(pkg.product_id)?.kind)?.label} · {productLabel(product(pkg.product_id))} · {pkg.status==='pending'?'Awaiting activation':`${pkg.remaining} available`}</option>)}</select></label><p className="foot">Anna will review and confirm this date.</p><button className="btn primary" disabled={busy} onClick={bookFocusedSlot}>{busy?'Requesting…':'Request booking'}</button></>:<p>No matching package with available sessions. <a href="/booking">Book a new package</a> to request this date.</p>}
             </>}
-          </>:<p>{focusedState==='full'||reserved(focusedCalendarSlot)>=focusedCalendarSlot.capacity?'This time is unavailable.':Date.parse(focusedCalendarSlot.starts_at)<=Date.now()?'This session is in the past.':focusedCalendarSlot.placeholder?'This time has not been published for booking.':!focusedCalendarSlot.is_open?'This time is not open for bookings.':view==='profile'?'Unavailable because you have no sessions left to book in a matching package.':'This slot does not match your selected training format.'}</p>}
+          </>:<p>{focusedState==='full'||reserved(focusedCalendarSlot)>=focusedCalendarSlot.capacity?'This time is unavailable.':Date.parse(focusedCalendarSlot.starts_at)<=Date.now()?'This session is in the past.':focusedCalendarSlot.placeholder?'This time has not been published for booking.':!focusedCalendarSlot.is_open?'This time is not open for bookings.':view==='profile'?'Unavailable because you have no sessions left to book in a matching package.':chosen.length>=selectedProduct?.sessions?'All sessions in your selected package have dates. Remove a selected date to choose another.':'This slot does not match your selected training format.'}</p>}
 
         </section></AdminModal>}
 
@@ -212,8 +215,22 @@ export default function BookingCalendar({onProfileNameChange,view='profile',trai
       {chosen.length?<ul className="request-dates">{chosen.map(id=>{const s=slot(id);return <li key={id}><span>{s?`${prettyDate(s.starts_at)} at ${timeLabel(s.starts_at)}`:'Date no longer available'}</span><button type="button" className="text-action" disabled={busy} onClick={()=>setChosen(chosen.filter(value=>value!==id))}>Remove</button></li>;})}</ul>:<p className="status-note">No dates selected. You can choose all your dates after activation.</p>}
       {selectedProduct&&chosen.length>0&&<p className="foot">{selectedProduct.sessions-chosen.length} sessions can be scheduled later. Preferred dates do not hold a place until approved.</p>}
       {selectedPackage?.status==='pending'&&<div className="request-pending-note" role="status"><strong>Waiting for Anna’s confirmation</strong><p>Your package and submitted dates are awaiting approval. They are not confirmed reservations yet.</p>{requestChanged&&<p>You have unsent date changes. Click “Update activation request” to send them to Anna.</p>}<button type="button" className="text-action" disabled={busy} onClick={()=>document.getElementById('choose-dates')?.scrollIntoView({behavior:'smooth',block:'start'})}>Add more dates</button><a className="text-action" href="/my-bookings">View my bookings and requests</a></div>}
-      <button type="button" className="btn primary" disabled={busy||!selectedProduct||(api.isLive&&!user)} onClick={submitPackageRequest}>{busy?'Sending…':selectedPackage?.status==='pending'?'Update activation request':'Request activation'}</button>
+      <button type="button" className="btn primary" disabled={busy||!selectedProduct} onClick={submitPackageRequest}>{busy?'Sending…':selectedPackage?.status==='pending'?'Update activation request':'Request activation'}</button>
     </section>:view==='bookings'?<section className="panel my-bookings"><h2>My bookings</h2><p className="foot">Cancel booked sessions at least 24 hours in advance to return the credit. Within 24 hours, cancellation is unavailable and the session remains deducted from your package.</p>{pendingPackages.map(pkg=>{const p=product(pkg.product_id);return <article className="pending-package-booking" key={pkg.id}><div className="pending-package-heading"><h3>{FORMATS.find(f=>f.id===p?.kind)?.label} · {p?productLabel(p):'Package request'}</h3><span className="pending-request-badge">Waiting for Anna’s confirmation</span></div>{pkg.preferred_slot_ids?.length?<ul className="request-dates">{pkg.preferred_slot_ids.map(id=>{const s=slot(id);return <li key={id}><span>{s?`${prettyDate(s.starts_at)} · ${timeLabel(s.starts_at)}`:'Date no longer available'}</span></li>;})}</ul>:<p>No dates selected yet. You can add dates now or after activation.</p>}<p className="foot">Requested dates are awaiting approval and are not confirmed reservations yet.</p><a className="btn" href={`/booking?package=${encodeURIComponent(pkg.id)}#choose-dates`}>Add or change dates</a></article>;})}{upcoming.length===0&&pendingPackages.length===0&&<p className="status-note empty-bookings">No upcoming bookings. <a href="/booking">Book a new package</a> to reserve your sessions.</p>}{upcoming.map(b=>{const s=slot(b.slot_id),pkg=data.packages.find(p=>p.id===b.package_id),p=product(pkg?.product_id);return <div className="booking-row" key={b.id}><div><strong>{prettyDate(s.starts_at)} · {timeLabel(s.starts_at)}</strong><p>{FORMATS.find(f=>f.id===(b.format||p?.kind))?.label} · {b.status==='pending'?'Awaiting confirmation':'Confirmed'}</p></div><div className="row"><button className="btn" disabled={busy||!canCustomerCancel(s)} title={!canCustomerCancel(s)?'Cancellation closes 24 hours before the session':undefined} onClick={()=>setCancelTarget(b)}>Cancel booking</button></div></div>;})}</section>:null}
+    <AdminModal open={guestModal} className="customer-modal" showClose={false} label={guestSent?'Activation request sent':'Request activation without an account'} busy={busy} onClose={()=>{if(guestSent)window.location.replace('/profile');else setGuestModal(false);}}>
+      <section className="panel"><h2>{guestSent?(api.isLive?'Request activation sent':'Request saved in this preview'):'Request activation'}</h2>
+        {guestSent?<><p>{api.isLive?'Your package request has been sent to Anna. She will review your request and contact you at':'This example request was saved only in this browser. In the live site, Anna would contact you at'} <strong>{guestEmail}</strong> to confirm activation and your dates.</p><p>No account has been created. Your dates are requested and are not confirmed reservations yet.</p><button className="btn primary" onClick={()=>window.location.replace('/profile')}>Done</button></>:<>
+          <p>Enter your full name and email so Anna can contact you about your request.</p>
+          <p>{selectedProduct?`${FORMATS.find(f=>f.id===selectedProduct.kind)?.label} · ${productLabel(selectedProduct)}`:''} · {chosen.length} requested dates</p>
+          <form onSubmit={async event=>{event.preventDefault();setBusy(true);setGuestError('');try{await api.requestGuestPackage({token:guestToken,name:guestName,email:guestEmail,productId:selectedProduct.id,slotIds:chosen});setGuestSent(true);setChosen([]);setSelectedProductId('');setPackageId('');}catch(e){setGuestError(e.message);}finally{setBusy(false);}}}>
+            <label>Full name<input autoComplete="name" disabled={busy} value={guestName} onChange={event=>{setGuestName(event.target.value);setGuestToken(crypto.randomUUID());}} required maxLength={150}/></label>
+            <label>Email<input type="email" autoComplete="email" disabled={busy} value={guestEmail} onChange={event=>{setGuestEmail(event.target.value);setGuestToken(crypto.randomUUID());}} required maxLength={254}/></label>
+            {guestError&&<p className="message warn" role="alert">{guestError}</p>}
+            <div className="row"><button type="submit" className="btn primary" disabled={busy}>{busy?'Sending…':'Request activation'}</button><button type="button" className="btn" disabled={busy} onClick={()=>setGuestModal(false)}>Back</button></div>
+          </form>
+        </>}
+      </section>
+    </AdminModal>
     <AdminModal open={Boolean(cancelTarget)} className="customer-modal" showClose={false} label="Cancel booking" busy={busy} onClose={()=>setCancelTarget(null)}>
       {cancelTarget&&<section className="panel confirmation"><h3>Cancel this {cancelTarget.requestPackageId?'requested date':'booking'}?</h3>
         {slot(cancelTarget.slot_id)&&<p><strong>{prettyDate(slot(cancelTarget.slot_id).starts_at)} · {timeLabel(slot(cancelTarget.slot_id).starts_at)}</strong></p>}

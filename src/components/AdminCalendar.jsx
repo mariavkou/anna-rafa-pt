@@ -9,7 +9,7 @@ import './BookingCalendar.css';
 import '../booking/calendar.css';
 import '../booking/admin.css';
 
-const EMPTY={products:[],slots:[],packages:[],bookings:[],profiles:[],guest_customers:[]};
+const EMPTY={products:[],slots:[],packages:[],bookings:[],profiles:[],guest_customers:[],guest_package_requests:[]};
 
 export default function AdminCalendar(){
   const [user,setUser]=useState(api.currentUser()),[preview,setPreview]=useState(false);
@@ -25,6 +25,7 @@ export default function AdminCalendar(){
   const roster=id=>data.bookings.filter(b=>b.slot_id===id&&holdsSlot(b.status));
   const count=s=>roster(s.id).length;
   const requests=id=>pendingPackagesForSlot(id,data.packages);
+  const guestRequests=id=>(data.guest_package_requests||[]).filter(p=>p.status==='pending'&&p.preferred_slot_ids?.includes(id));
   async function refresh(){await api.ensureAdminWeek(week);const next=await api.adminSnapshot();setData(next);setAuthorized(true);return next;}
   async function run(fn){setBusy(true);setError('');setMessage('');try{await fn();}catch(e){setError(e.message);}finally{setBusy(false);}}
   useEffect(()=>{
@@ -76,8 +77,8 @@ export default function AdminCalendar(){
         <div className="calendar-legend admin-calendar-legend" aria-label="Calendar colours"><span><i className="legend-available"/>Green · Available</span><span><i className="legend-partial"/>Amber · Group places available</span><span><i className="legend-pending"/>Orange · Pending</span><span><i className="legend-booked"/>Red · Booked</span><span><i className="legend-unavailable"/>Gray · Unavailable / past</span></div>
         <div className="calendar-toolbar"><button className="btn" onClick={()=>setWeek(addDays(week,-7))}>Previous week</button><strong>{prettyDate(`${week}T12:00Z`)} – {prettyDate(`${addDays(week,6)}T12:00Z`)}</strong><button className="btn" onClick={()=>setWeek(addDays(week,7))}>Next week</button></div>
         <div className="calendar-scroll"><div className="date-grid">{days.map(day=><div className="calendar-day" key={day}><h3>{prettyDate(`${day}T12:00Z`)}</h3>{calendarCells.filter(s=>dayKey(s.starts_at)===day).map(s=>{
-          const people=roster(s.id),proposals=requests(s.id);
-          const hover=[...people.map(b=>`${name(b)} · ${b.status}`),...proposals.map(p=>`${name({customer_id:p.customer_id})} · Package awaiting activation`)].join('\n')||'No customers in this slot';
+          const people=roster(s.id),proposals=[...requests(s.id),...guestRequests(s.id)];
+          const hover=[...people.map(b=>`${name(b)} · ${b.status}`),...proposals.map(p=>`${p.name||name({customer_id:p.customer_id})} · Package awaiting activation`)].join('\n')||'No customers in this slot';
           const past=Date.parse(s.starts_at)<=Date.now();
           const personalBooked=s.kind!=='group'&&people.length>0;
           const hasPending=proposals.length>0||people.some(b=>b.status==='pending');
@@ -101,7 +102,8 @@ export default function AdminCalendar(){
           <div className="slot-status-row"><span>{prettyDate(selectedSlot.starts_at)} · {timeLabel(selectedSlot.starts_at)}</span><span className="booking-status pending">Waiting for date confirmation</span><button className="btn primary" disabled title="Activate the package first">Confirm date</button></div>
           <p className="foot">Activate the package first, then confirm each requested date.</p>
         </div>)}
-        {roster(details).length===0&&requests(details).length===0&&<p className="status-note">No customers booked in this slot.</p>}
+        {guestRequests(details).map(p=><div className="slot-customer" key={`guest-request-${p.id}`}><strong>{p.name}</strong><p>{product(p.product_id)?`${FORMATS.find(f=>f.id===product(p.product_id).kind)?.label} · ${productLabel(product(p.product_id))}`:'Guest package request'}</p><div className="slot-status-row"><span>{prettyDate(selectedSlot.starts_at)} · {timeLabel(selectedSlot.starts_at)}</span><span className="booking-status pending">Guest request · Awaiting confirmation</span><button className="btn" onClick={()=>navigate('packages')}>Review request</button></div></div>)}
+        {roster(details).length===0&&requests(details).length===0&&guestRequests(details).length===0&&<p className="status-note">No customers booked in this slot.</p>}
         <div className="row"><button type="button" className="btn primary" disabled={busy||count(selectedSlot)>=adminCustomerLimit(selectedSlot)||!selectedSlot.is_open||Date.parse(selectedSlot.starts_at)<=Date.now()} onClick={()=>setEditing({slot_id:details,format:selectedSlot.kind==='group'?'group':roster(details).some(b=>format(b)==='duo')?'duo':'person',status:'confirmed'})}>Add customer</button>{!slotEdit&&<button className="btn" disabled={busy} onClick={()=>setSlotEdit(selectedSlot)}>Edit availability</button>}</div>
       </section>}
       {slotEdit&&!editing&&!action&&<AdminSlotForm key={slotEdit.id||'new'} slot={slot(slotEdit.id)||slotEdit} busy={busy} onSave={values=>run(async()=>{await api.saveSlot(values);await refresh();setMessage('Availability saved.');})}/>}
@@ -125,7 +127,8 @@ export default function AdminCalendar(){
           })}</ul>:<p className="status-note">No dates selected yet. The customer can choose dates after activation.</p>}
           {pending&&<p className="foot">Activate the package first, then confirm each requested date.</p>}
         </article>;})}
-        {!data.packages.length&&<p className="status-note empty-bookings">No packages yet.</p>}
+        {(data.guest_package_requests||[]).map(p=>{const item=product(p.product_id);return <article className="pending-package-booking" key={`guest-${p.id}`}><div className="pending-package-heading"><h3>{item?`${FORMATS.find(f=>f.id===item.kind)?.label} · ${productLabel(item)}`:'Guest package request'}</h3><span className="pending-request-badge">Guest · Awaiting activation</span></div><p className="package-customer"><strong>{p.name}</strong> · <a href={`mailto:${p.email}`}>{p.email}</a></p>{p.preferred_slot_ids?.length?<ul className="request-dates">{p.preferred_slot_ids.map(id=>{const s=slot(id);return <li key={id}>{s?`${prettyDate(s.starts_at)} · ${timeLabel(s.starts_at)}`:'Date unavailable'}</li>;})}</ul>:<p className="status-note">No dates selected.</p>}<p className="foot">No account created. Contact the customer to confirm package activation and requested dates.</p></article>;})}
+        {!data.packages.length&&!data.guest_package_requests?.length&&<p className="status-note empty-bookings">No packages yet.</p>}
       </section>
       </div>
       <div id="admin-panel-customers" role="region" aria-label="Customers" hidden={tab!=='customers'}>

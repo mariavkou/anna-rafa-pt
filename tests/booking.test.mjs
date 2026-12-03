@@ -370,3 +370,34 @@ test('customer rescheduling preserves credits and rejects late, foreign and full
   assert.equal(customerCalendarState(group,[],[{...pkg,customer_id:'other'}],'me',now),'unavailable');
   assert.equal(customerCalendarState(group,[],[],'me',now),'unavailable');
  });
+
+test('guest contact validation normalizes email and rejects invalid input',async()=>{
+ const {validateGuestContact}=await import('../src/booking/packageRequests.js');
+ assert.deepEqual(validateGuestContact(' Guest Name ','Guest@Example.com '),{name:'Guest Name',email:'guest@example.com'});
+ assert.throws(()=>validateGuestContact(' ','guest@example.com'),/full name/);
+ assert.throws(()=>validateGuestContact('Guest','not-an-email'),/valid email/);
+});
+
+test('guest requests save without an account, deduplicate retries and remain private',async()=>{
+ const previous=globalThis.localStorage,storage=new Map();
+ globalThis.localStorage={getItem:k=>storage.get(k)||null,setItem:(k,v)=>storage.set(k,v)};
+ try{
+  const api=await import('../src/booking/api.js?guest-request-test');
+  const state=await api.snapshot(),date=state.slots.find(s=>s.kind==='group'&&Date.parse(s.starts_at)>Date.now()+86400000);
+  const request={token:crypto.randomUUID(),name:'Guest Name',email:'guest@example.com',productId:'group-10',slotIds:[date.id]};
+  await api.requestGuestPackage(request);await api.requestGuestPackage(request);
+  const admin=await api.adminSnapshot(),customer=await api.snapshot();
+  assert.equal(admin.guest_package_requests.length,1);assert.equal(admin.guest_package_requests[0].email,'guest@example.com');
+  assert.equal(admin.packages.length,0);assert.equal(admin.bookings.length,0);assert.equal(customer.guest_package_requests,undefined);assert.equal(api.currentUser(),null);
+ }finally{globalThis.localStorage=previous;}
+});
+
+test('guest date selection grays out new slots at the package limit but allows removing selected dates',async()=>{
+ const {customerBookingSlotState}=await import('../src/booking/customerProfile.js');
+ const product=PRODUCTS.find(p=>p.id==='online-5');
+ const slot={id:'new',kind:'personal',is_open:true,capacity:1,reserved:0,starts_at:new Date(now+86400000).toISOString()};
+ const selected=['one','two','three','four','five'];
+ assert.equal(customerBookingSlotState(slot,[],'guest',product,now,selected),'unavailable');
+ assert.equal(customerBookingSlotState({...slot,id:'one'},[],'guest',product,now,selected),'available');
+ assert.equal(customerBookingSlotState(slot,[],'guest',product,now,selected.slice(1)),'available');
+});
