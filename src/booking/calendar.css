@@ -172,3 +172,6 @@
 
 .customer-app .booking-policy h3{font-size:18px;margin:12px 0}
 .customer-app .booking-policy p{font-size:14px;line-height:1.7}
+
+.calendar-app .week-navigation .btn:focus:not(:focus-visible){outline:none;box-shadow:none}
+.calendar-app .week-navigation .btn{box-shadow:none}

@@ -8,7 +8,7 @@
 .admin-app .admin-stats strong{display:block;font-size:28px;font-weight:500;color:#405137;margin-bottom:5px}
 .admin-app .admin-editor{border-color:#dddcd3;box-shadow:none;scroll-margin-top:20px}
 .admin-app .booking-status{display:inline-block;font-size:13px;padding:4px 9px;border-radius:20px;background:#e9ebe3;color:#405137;margin-top:8px;text-transform:capitalize}
-.admin-app .booking-status.pending{background:#f8e2ed;color:#803b5c}
+.admin-app .booking-status.pending{background:#fff1df;color:#95622c;border:1px solid #e8cba6}
 .admin-app .booking-status.cancelled{background:#ecece9;color:#666}
 .admin-app .danger-action{color:#8b3d32;border-color:#e2c5bf}
 .admin-app .admin-row-actions{flex-shrink:0;gap:8px;flex-wrap:wrap;justify-content:flex-end}
@@ -126,3 +126,12 @@
 .booking-page .admin-app .admin-packages .request-dates li>.btn{margin-left:0}
 
 .admin-app .admin-packages .pending-package-heading>.booking-status{background:#e2eddf;color:#3c6a32;border:1px solid #b7cfae}
+
+.admin-app .calendar-legend{display:flex;flex-wrap:wrap;gap:12px 22px;font-size:13px;margin:20px 0}
+.admin-app .calendar-legend span{display:inline-flex;align-items:center;gap:8px}
+.admin-app .calendar-legend i{display:inline-block;width:15px;height:15px;border:1px solid;border-radius:4px;flex-shrink:0}
+.admin-app .calendar-legend .legend-available{background:#e2eddf;border-color:#b9cfb0}
+.admin-app .calendar-legend .legend-partial{background:#f3ead4;border-color:#ddca96}
+.admin-app .calendar-legend .legend-pending{background:#fff1df;border-color:#e8cba6}
+.admin-app .calendar-legend .legend-booked{background:#f5e4e0;border-color:#e4bbb2}
+.admin-app .calendar-legend .legend-unavailable{background:#f5f5f3;border-color:#e5e5e0}
