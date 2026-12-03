@@ -21,9 +21,9 @@
 
 .admin-app .date-slot.available-slot{background:#e2eddf;border-color:#b9cfb0;color:#3e563c}
 .admin-app .date-slot.partial-slot{background:#f3ead4;border-color:#ddca96;color:#75591c}
-.admin-app .date-slot.pending-slot{background:#f8e2ed;border-color:#dfb3c8;color:#803b5c}
+.admin-app .date-slot.pending-slot{background:#fff1df;border-color:#e8cba6;color:#95622c}
 .admin-app .date-slot.booked-slot{background:#f5e4e0;border-color:#e4bbb2;color:#843f34}
-.admin-app .date-slot.closed{background:#ecece9;border-color:#deded9;color:#666}
+.admin-app .date-slot.closed{background:#f5f5f3;border-color:#e5e5e0;color:#81837c}
 
 /* The selection ring follows the slot's rounded border exactly. */
 .admin-app .date-slot.selected{outline:none;border-color:#606d51;box-shadow:inset 0 0 0 1px #606d51}
@@ -98,3 +98,31 @@
 .admin-app .slot-status-row .admin-row-actions .btn{min-height:38px;padding:8px 12px;background:#fff;color:#242722;border:1px solid #dddcd3;border-radius:12px;font-size:13px;font-weight:500}
 .admin-app .slot-status-row .admin-row-actions .btn:hover{background:#f0eee7}
 @media(max-width:600px){.admin-app .slot-status-row .admin-row-actions{margin-left:0}}
+
+.admin-app .admin-packages .package-customer{font-size:14px;margin:10px 0}
+
+.admin-app .admin-packages .package-line-action{margin-left:auto}
+.admin-app .admin-packages .request-dates{max-width:none}
+.admin-app .admin-packages .request-dates li{justify-content:flex-start;flex-wrap:wrap;gap:12px}
+.admin-app .admin-packages .request-dates li>.btn{margin-left:auto}
+.admin-app .admin-packages .booking-status{margin:0;text-transform:none}
+@media(max-width:600px){.admin-app .admin-packages .package-line-action,.admin-app .admin-packages .request-dates li>.btn{margin-left:0}}
+
+.admin-app .admin-packages .pending-package-heading,
+.admin-app .admin-packages .request-dates li{display:grid;grid-template-columns:minmax(0,1fr) 160px 130px;align-items:center;gap:10px 12px}
+.admin-app .admin-packages .pending-package-heading>.pending-request-badge,
+.admin-app .admin-packages .pending-package-heading>.booking-status,
+.admin-app .admin-packages .request-dates li>.pending-request-badge,
+.admin-app .admin-packages .request-dates li>.booking-status{justify-self:start}
+.booking-page .admin-app .admin-packages .pending-package-heading>.btn,
+.booking-page .admin-app .admin-packages .request-dates li>.btn{margin:0;justify-self:start;min-height:32px;padding:6px 10px;font-size:12px;border:0;border-radius:7px;background:#eeefe8;color:#405137}
+.admin-app .admin-packages .request-dates li{border:0;padding:7px 0}
+.admin-app .admin-packages .pending-package-booking{border-top:0}
+@media(max-width:600px){.admin-app .admin-packages .pending-package-heading,.admin-app .admin-packages .request-dates li{grid-template-columns:minmax(0,1fr) 120px;gap:8px}.admin-app .admin-packages .pending-package-heading>h3,.admin-app .admin-packages .request-dates li>span:first-child{grid-column:1/-1}}
+
+.admin-app .admin-packages .pending-package-heading,
+.admin-app .admin-packages .request-dates li{display:flex;align-items:center;justify-content:flex-start;flex-wrap:wrap;gap:10px 12px}
+.booking-page .admin-app .admin-packages .package-line-action,
+.booking-page .admin-app .admin-packages .request-dates li>.btn{margin-left:0}
+
+.admin-app .admin-packages .pending-package-heading>.booking-status{background:#e2eddf;color:#3c6a32;border:1px solid #b7cfae}

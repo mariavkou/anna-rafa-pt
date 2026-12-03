@@ -1,6 +1,6 @@
 import { useEffect, useRef } from 'react';
 
-export default function AdminModal({open,label,busy,onClose,children}) {
+export default function AdminModal({open,label,busy,onClose,children,className='admin-modal',showClose=true}) {
   const dialog=useRef(null);
   useEffect(()=>{
     if(!open)return;
@@ -17,7 +17,7 @@ export default function AdminModal({open,label,busy,onClose,children}) {
     };
   },[open]);
   useEffect(()=>{if(open)dialog.current?.focus({preventScroll:true});},[open,label]);
-  return <dialog ref={dialog} className="admin-modal" aria-label={label} tabIndex={-1}
+  return <dialog ref={dialog} className={className} aria-label={label} tabIndex={-1}
     onCancel={event=>{event.preventDefault();if(!busy)onClose();}}
     onClick={event=>{
       if(busy||event.target!==event.currentTarget)return;
@@ -26,7 +26,7 @@ export default function AdminModal({open,label,busy,onClose,children}) {
     }}>
     <div className="admin-modal-content">
       {children}
-      <div className="admin-modal-footer"><button type="button" className="btn" disabled={busy} onClick={onClose}>Close</button></div>
+      {showClose&&<div className="admin-modal-footer"><button type="button" className="btn" disabled={busy} onClick={onClose}>Close</button></div>}
     </div>
   </dialog>;
 }

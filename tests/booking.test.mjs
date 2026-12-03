@@ -42,10 +42,10 @@ test('wrong package, inactive package, expired package, foreign owner and blocke
 });
 test('reservations cannot be made after package expiry',()=>{const {state,pkg,slot}=fixture();pkg.expires_at=new Date(Date.parse(slot.starts_at)-1).toISOString();assert.throws(()=>bookDemo(state,pkg.id,slot.id,undefined,now),/before your package expires/);});
 test('early cancellation returns credit once',()=>{const {state,pkg,slot}=fixture();const b=bookDemo(state,pkg.id,slot.id,undefined,now);assert.equal(cancelDemo(state,b.id,false,now),true);assert.equal(pkg.remaining,10);assert.throws(()=>cancelDemo(state,b.id,false,now),/already been cancelled/);});
-test('late cancellation uses credit, while admin cancellation returns it',()=>{
+test('late customer cancellation is blocked while admin cancellation returns the credit',()=>{
  const {state,pkg,slot}=fixture();const b=bookDemo(state,pkg.id,slot.id,undefined,now);b.status='confirmed';
- assert.equal(cancelDemo(state,b.id,false,Date.parse(slot.starts_at)-3600000),false);assert.equal(pkg.remaining,9);
- const second=bookDemo(state,pkg.id,slot.id,undefined,now);assert.equal(cancelDemo(state,second.id,true,Date.parse(slot.starts_at)-3600000),true);assert.equal(pkg.remaining,9);
+ assert.throws(()=>cancelDemo(state,b.id,false,Date.parse(slot.starts_at)-3600000),/24 hours/);assert.equal(pkg.remaining,9);assert.equal(b.status,'confirmed');
+ assert.equal(cancelDemo(state,b.id,true,Date.parse(slot.starts_at)-3600000),true);assert.equal(pkg.remaining,10);
 });
 test('example slots never overlap and past bookings are rejected',()=>{
  const s=createDemo(new Date(now)).slots.sort((a,b)=>Date.parse(a.starts_at)-Date.parse(b.starts_at));
@@ -96,9 +96,11 @@ test('failed admin edits leave credits, guests, and bookings unchanged',()=>{
  assert.throws(()=>saveAdminDemo(state,{slot_id:slot.id,format:'person',status:'confirmed',name:'Third customer'},now),/fully booked/);
  assert.deepEqual(state,full);
 });
-test('pending requests return credits even inside 24 hours; confirmed late cancellations do not',()=>{
+test('pending booking cancellations obey the exact 24-hour cutoff',()=>{
  const {state,pkg,slot}=fixture();const b=bookDemo(state,pkg.id,slot.id,undefined,now);
- assert.equal(b.status,'pending');assert.equal(cancelDemo(state,b.id,false,Date.parse(slot.starts_at)-3600000),true);assert.equal(pkg.remaining,10);
+ assert.throws(()=>cancelDemo(state,b.id,false,Date.parse(slot.starts_at)-86400000+1),/24 hours/);
+ assert.equal(b.status,'pending');assert.equal(pkg.remaining,9);
+ assert.equal(cancelDemo(state,b.id,false,Date.parse(slot.starts_at)-86400000),true);assert.equal(pkg.remaining,10);
 });
 test('group capacity includes manually entered and pending customers',()=>{
  const {state,pkg,slot}=fixture('group');
@@ -316,3 +318,55 @@ test('admin Duo pair saves two customers for one package credit and rolls back i
   await assert.rejects(()=>api.adminSaveBooking({...first,customer_id:null,package_id:null,name:'Third customer'}),/fully booked/);
  }finally{globalThis.localStorage=previous;}
 });
+
+test('requested package counts separate proposed dates from available sessions',async()=>{
+ const {customerPackageProgress,customerCalendarState}=await import('../src/booking/customerProfile.js');
+ const pkg={id:'p',customer_id:'me',status:'pending',remaining:10,preferred_slot_ids:['a','b','a']};
+ const progress=customerPackageProgress(pkg,[],[],now);
+ assert.equal(progress.completed,0);assert.equal(progress.scheduled,2);assert.equal(progress.unscheduled,8);assert.equal(progress.remaining,10);
+ const slot={id:'a',kind:'group',starts_at:new Date(now+86400000).toISOString(),is_open:true,capacity:6,reserved:6};
+ assert.equal(customerCalendarState(slot,[],[pkg],'me',now),'own');
+ assert.equal(customerCalendarState(slot,[],[{...pkg,product_id:'group-10',preferred_slot_ids:[]}],'me',now),'unavailable');
+ assert.equal(customerCalendarState({...slot,reserved:5},[],[{...pkg,product_id:'group-10',preferred_slot_ids:[]}],'me',now),'available');
+ assert.equal(customerCalendarState({...slot,is_open:false},[],[],'me',now),'unavailable');
+ assert.equal(customerCalendarState({...slot,placeholder:true},[],[],'me',now),'unavailable');
+ assert.equal(customerCalendarState({...slot,starts_at:new Date(now-1).toISOString()},[],[],'me',now),'unavailable');
+});
+
+test('customer rescheduling preserves credits and rejects late, foreign and full destinations',async()=>{
+ const {rescheduleCustomerDemo}=await import('../src/booking/customerProfile.js');
+ const {state,pkg,slot}=fixture();
+ const booking=bookDemo(state,pkg.id,slot.id,undefined,now);
+ const target=state.slots.find(s=>s.kind==='personal'&&s.id!==slot.id&&Date.parse(s.starts_at)>now+86400000);
+ const credit=pkg.remaining;
+ rescheduleCustomerDemo(state,booking.id,target.id,'demo-customer',now);
+ assert.equal(booking.slot_id,target.id);assert.equal(booking.status,'pending');assert.equal(pkg.remaining,credit);
+ assert.throws(()=>rescheduleCustomerDemo(state,booking.id,slot.id,'other',now),/another customer/);
+ booking.status='confirmed';const late=Date.parse(target.starts_at)-3600000;
+ assert.throws(()=>rescheduleCustomerDemo(state,booking.id,slot.id,'demo-customer',late),/24 hours/);
+ state.bookings.push({id:'other',slot_id:slot.id,customer_id:'other',status:'confirmed'});
+ const before=structuredClone(state);
+ assert.throws(()=>rescheduleCustomerDemo(state,booking.id,slot.id,'demo-customer',now),/fully booked/);
+ assert.deepEqual(state,before);
+});
+
+ test('customer calendar enables only owned package formats with unscheduled sessions',async()=>{
+  const {customerCalendarState}=await import('../src/booking/customerProfile.js');
+  const group={id:'group-slot',kind:'group',starts_at:new Date(now+86400000).toISOString(),is_open:true,capacity:6,reserved:0};
+  const personal={...group,id:'personal-slot',kind:'personal',capacity:1};
+  const pkg={id:'g',customer_id:'me',product_id:'group-10',status:'pending',remaining:10,preferred_slot_ids:[]};
+  assert.equal(customerCalendarState(group,[],[pkg],'me',now),'available');
+  assert.equal(customerCalendarState(personal,[],[pkg],'me',now),'unavailable');
+  assert.equal(customerCalendarState(group,[],[{...pkg,preferred_slot_ids:Array.from({length:10},(_,i)=>`date-${i}`)}],'me',now),'unavailable');
+  assert.equal(customerCalendarState(group,[],[{...pkg,preferred_slot_ids:['group-slot',...Array.from({length:9},(_,i)=>`date-${i}`)]}],'me',now),'own');
+  assert.equal(customerCalendarState(group,[],[{...pkg,status:'active',remaining:0}],'me',now),'unavailable');
+  assert.equal(customerCalendarState(group,[{slot_id:'group-slot',customer_id:'me',status:'confirmed'}],[{...pkg,status:'active',remaining:0}],'me',now),'own');
+  const individual={...pkg,id:'p',product_id:'online-10',status:'active',remaining:1};
+  assert.equal(customerCalendarState(personal,[],[individual],'me',now),'available');
+  assert.equal(customerCalendarState(group,[],[individual],'me',now),'unavailable');
+  assert.equal(customerCalendarState(group,[],[individual,pkg],'me',now),'available');
+  assert.equal(customerCalendarState(personal,[],[individual,pkg],'me',now),'available');
+  assert.equal(customerCalendarState(personal,[],[{...individual,expires_at:new Date(now-1).toISOString()}],'me',now),'unavailable');
+  assert.equal(customerCalendarState(group,[],[{...pkg,customer_id:'other'}],'me',now),'unavailable');
+  assert.equal(customerCalendarState(group,[],[],'me',now),'unavailable');
+ });

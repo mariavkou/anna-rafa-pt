@@ -72,10 +72,12 @@ export function bookDemo(state, packageId, slotId, customerId='demo-customer', n
   const booking={id:crypto.randomUUID(),slot_id:slotId,package_id:pkg.id,customer_id:customerId,status:'pending',format:product.kind,credit_used:true,created_at:new Date(now).toISOString()};
   state.bookings.push(booking); return booking;
 }
+export const canCustomerCancel = (slot,now=Date.now()) => Boolean(slot&&Date.parse(slot.starts_at)>=now+86400000);
 export function cancelDemo(state, bookingId, admin=false, now=Date.now()) {
   const b=state.bookings.find(x=>x.id===bookingId);
   if(!b || !holdsSlot(b.status)) throw new Error('This booking has already been cancelled.');
   const slot=state.slots.find(s=>s.id===b.slot_id);
+  if(!admin&&!canCustomerCancel(slot,now))throw new Error('Bookings can only be cancelled at least 24 hours before the session. Contact Anna for help.');
   const refund=Boolean(b.package_id && b.credit_used !== false && (admin || b.status==='pending' || Date.parse(slot.starts_at)-now>=86400000));
   b.status='cancelled';
   b.credit_used=false;

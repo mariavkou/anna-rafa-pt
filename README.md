@@ -103,3 +103,11 @@ For separate activation and confirmation in the slot modal, apply `supabase/migr
 The slot modal offers Add customer until six customer records for Group or two for Personal / Duo. Apply `supabase/migrations/202612030002_admin_customer_limits.sql` to enforce these admin limits on the server. Pending and confirmed bookings count; cancelled bookings free a place. Public personal bookings still reserve a private appointment and do not let a second customer join without Anna adding them.
 
 When creating an In-Person Duo booking on an empty slot, the form offers a second customer selector. Choose registered/saved customers or enter two separate names. You may leave the second person for later. Apply `supabase/migrations/202612030003_duo_customer_pair.sql` after the admin customer-limit migration to save a pair atomically with one package credit. A failed second participant rolls back the entire pair.
+
+## Customer calendar and date changes
+
+My packages includes both pending requests and active packages. Pending preferred dates count as booked/requested (orange), and the remaining unassigned sessions are green. The customer calendar includes the full weekly timetable: gray for closed/past/unpublished slots, red for full slots, orange for the customer's dates, and green for available slots. Orange dates open change/cancel controls. Pending package proposals can be updated before activation.
+
+Apply `supabase/migrations/202612030004_customer_rescheduling.sql` to enable live customer date changes for active packages. Ownership, capacity, format, validity and the 24-hour cutoff for confirmed bookings are checked server-side. Moving uses the same allocated credit and sends the new date back for Anna's confirmation. Manual bookings without a customer package must be changed by Anna.
+
+Apply `supabase/migrations/202612030005_customer_cancellation_policy.sql` to enforce the 24-hour cancellation/rescheduling policy for all customer bookings, pending or confirmed. Customer cancellation buttons disable inside the cutoff; the database independently rejects late attempts without changing credits or bookings. Admin cancellations remain available and may return credits. Pending package date proposals are not reservations and may still be removed before activation. The full policy appears on customer calendar, booking and My bookings pages.

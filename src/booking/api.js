@@ -1,3 +1,4 @@
+import { rescheduleCustomerDemo } from './customerProfile.js';
 import { validatePreferredDates } from './packageRequests.js';
 import { PRODUCTS, createDemo, bookDemo, cancelDemo, expiryFor, holdsSlot, saveAdminDemo, deleteAdminDemo, seedAdminWeek } from './model.js';
 const env=import.meta.env || {};
@@ -138,4 +139,9 @@ export async function adminDeleteBooking(id){if(isLive)return rpc('admin_delete_
 export async function ensureAdminWeek(week){
   if(isLive){try{return await rpc('ensure_admin_week',{p_monday:week});}catch(error){if(/ensure_admin_week|schema cache/i.test(error.message))throw new Error('Apply 202611200004_hourly_availability.sql in the Supabase SQL Editor, then refresh to enable the full hourly calendar.');throw error;}}
   seedAdminWeek(demoState(),week);persist();
+}
+
+export async function rescheduleCustomerBooking(bookingId,targetId){
+  if(isLive)return rpc('customer_reschedule_booking',{p_booking:bookingId,p_target:targetId});
+  rescheduleCustomerDemo(demoState(),bookingId,targetId);persist();
 }

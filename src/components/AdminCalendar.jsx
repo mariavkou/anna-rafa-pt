@@ -71,7 +71,7 @@ export default function AdminCalendar(){
     {authorized&&<>
       <div id="admin-panel-calendar" role="region" aria-label="Calendar" hidden={tab!=='calendar'}>
       <div className="admin-stats"><span><strong>{data.bookings.filter(b=>b.status==='pending').length+data.packages.filter(p=>p.status==='pending').reduce((total,p)=>total+(p.preferred_slot_ids?.length||0),0)}</strong> Awaiting confirmation</span><span><strong>{data.bookings.filter(b=>b.status==='confirmed'&&Date.parse(slot(b.slot_id)?.starts_at)>Date.now()).length}</strong> Upcoming confirmed</span><span><strong>{data.guest_customers.length}</strong> Saved customer records</span></div>
-      <section className="panel"><div className="calendar-toolbar"><div><h2>Weekly calendar</h2><p className="foot">09:00–20:00 start times · Switzerland local time · Green = available, amber = partially booked group, pink = pending, red = fully booked, grey = not available or past. Open a slot for customer names.</p></div></div>
+      <section className="panel"><div className="calendar-toolbar"><div><h2>Weekly calendar</h2><p className="foot">09:00–20:00 start times · Switzerland local time · Green = available, amber = partially booked group, orange = pending, red = fully booked, grey = not available or past. Open a slot for customer names.</p></div></div>
         <p className="foot">Group classes: Monday 12:00 &amp; 18:00 · Wednesday 12:00 · Friday 12:00 &amp; 17:00. Each group slot has six places.</p>
         <div className="calendar-toolbar"><button className="btn" onClick={()=>setWeek(addDays(week,-7))}>Previous week</button><strong>{prettyDate(`${week}T12:00Z`)} – {prettyDate(`${addDays(week,6)}T12:00Z`)}</strong><button className="btn" onClick={()=>setWeek(addDays(week,7))}>Next week</button></div>
         <div className="calendar-scroll"><div className="date-grid">{days.map(day=><div className="calendar-day" key={day}><h3>{prettyDate(`${day}T12:00Z`)}</h3>{calendarCells.filter(s=>dayKey(s.starts_at)===day).map(s=>{
@@ -108,7 +108,23 @@ export default function AdminCalendar(){
       </AdminModal>
       </div>
       <div id="admin-panel-packages" role="region" aria-label="Packages" hidden={tab!=='packages'}>
-      <section className="panel"><h2>Package requests</h2><p>Confirm the customer’s terms and eligibility before activating a package.</p>{data.packages.filter(p=>p.status==='pending').map(p=><div className="booking-row" key={p.id}><div><strong>{data.profiles.find(c=>c.id===p.customer_id)?.name||data.profiles.find(c=>c.id===p.customer_id)?.email||'Customer'}</strong><p>{FORMATS.find(f=>f.id===product(p.product_id)?.kind)?.label} · {productLabel(product(p.product_id))} · {money(product(p.product_id).price)}</p>{p.preferred_slot_ids?.length?<><p className="foot">Preferred dates · Confirmed when you approve:</p><ul>{p.preferred_slot_ids.map(id=>{const s=slot(id);return <li key={id}>{s?`${prettyDate(s.starts_at)} · ${timeLabel(s.starts_at)}`:'Date unavailable'}</li>;})}</ul></>:<p className="foot">No preferred dates. The customer will choose dates after activation.</p>}</div><button className="btn primary" disabled={busy} onClick={()=>run(async()=>{await api.activatePackage(p.id);await refresh();setMessage('Package activated. Any preferred dates have been confirmed.');})}>{p.preferred_slot_ids?.length?'Activate & confirm dates':'Activate package'}</button></div>)}{!data.packages.some(p=>p.status==='pending')&&<p className="status-note">No package requests.</p>}</section>
+      <section className="panel my-bookings admin-packages"><h2>Packages</h2><p className="foot">Review each customer’s package and requested dates before activation.</p>
+        {data.packages.filter(p=>p.status==='pending'||p.status==='active').map(p=>{
+          const item=product(p.product_id),pending=p.status==='pending';
+          const packageBookings=data.bookings.filter(b=>b.package_id===p.id);
+          const dateIds=[...new Set([...(p.preferred_slot_ids||[]),...packageBookings.map(b=>b.slot_id)])].sort((a,b)=>(Date.parse(slot(a)?.starts_at)||0)-(Date.parse(slot(b)?.starts_at)||0));
+          return <article className="pending-package-booking" key={p.id}>
+          <div className="pending-package-heading"><h3>{FORMATS.find(f=>f.id===item?.kind)?.label} · {item?productLabel(item):'Package request'}</h3><span className={pending?'pending-request-badge':'booking-status'}>{pending?'Awaiting activation':'Active'}</span>{pending&&<button className="btn package-line-action" disabled={busy} onClick={()=>run(async()=>{await api.activatePackageForReview(p.id);await refresh();setMessage('Package activated. Confirm the requested dates individually.');})}>Activate package</button>}</div>
+          <p className="package-customer"><strong>{name({customer_id:p.customer_id})}</strong>{item?` · ${money(item.price)}`:''}</p>
+          {dateIds.length?<ul className="request-dates">{dateIds.map(id=>{
+            const s=slot(id),booking=packageBookings.find(b=>b.slot_id===id&&holdsSlot(b.status))||packageBookings.find(b=>b.slot_id===id);
+            const awaiting=pending||booking?.status==='pending';
+            return <li key={id}><span>{s?`${prettyDate(s.starts_at)} · ${timeLabel(s.starts_at)}`:'Date unavailable'}</span><span className={awaiting?'pending-request-badge':'booking-status'}>{awaiting?'Awaiting confirmation':booking?.status==='confirmed'?'Confirmed':booking?.status==='cancelled'?'Cancelled':'Not booked'}</span>{awaiting&&<button className="btn" disabled={busy||pending||!booking} title={pending?'Activate the package first':undefined} onClick={()=>run(async()=>{await api.adminConfirmBooking(booking.id);await refresh();setMessage('Date confirmed.');})}>Confirm date</button>}</li>;
+          })}</ul>:<p className="status-note">No dates selected yet. The customer can choose dates after activation.</p>}
+          {pending&&<p className="foot">Activate the package first, then confirm each requested date.</p>}
+        </article>;})}
+        {!data.packages.length&&<p className="status-note empty-bookings">No packages yet.</p>}
+      </section>
       </div>
       <div id="admin-panel-customers" role="region" aria-label="Customers" hidden={tab!=='customers'}>
         <AdminCustomers data={data}/>
