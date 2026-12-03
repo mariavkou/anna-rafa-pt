@@ -62,7 +62,7 @@ export async function requestPackageWithDates(productId,slotIds){
   pkg.preferred_slot_ids=[...slotIds];persist();return pkg.id;
 }
 export async function reserve(packageId,slotId){if(isLive)return rpc('reserve_slot',{p_package:packageId,p_slot:slotId});const result=bookDemo(demoState(),packageId,slotId);persist();return result.id;}
-export async function cancelBooking(id,admin){if(isLive)return rpc('cancel_booking',{p_booking:id});const refunded=cancelDemo(demoState(),id,admin);persist();return refunded;}
+export async function cancelBooking(id,admin){if(isLive)return rpc('cancel_booking',{p_booking:id});const s=demoState(),booking=s.bookings.find(b=>b.id===id),guest=s.guest_package_requests.find(p=>p.id===booking?.guest_package_request_id);const refunded=cancelDemo(s,id,admin);if(guest)guest.remaining++;persist();return refunded||Boolean(guest);}
 export async function activatePackage(id){
   if(isLive)return rpc('approve_package_request',{p_package:id});
   const s=demoState(),backup=structuredClone(s),pkg=s.packages.find(p=>p.id===id);
@@ -136,7 +136,7 @@ export async function adminConfirmBooking(id){
   if(isLive)return rpc('admin_confirm_booking',{p_booking:id});
   const b=demoState().bookings.find(b=>b.id===id);if(b?.status!=='pending')throw new Error('Only a pending booking can be confirmed.');b.status='confirmed';persist();
 }
-export async function adminDeleteBooking(id){if(isLive)return rpc('admin_delete_booking',{p_booking:id});deleteAdminDemo(demoState(),id);persist();}
+export async function adminDeleteBooking(id){if(isLive)return rpc('admin_delete_booking',{p_booking:id});const s=demoState(),b=s.bookings.find(b=>b.id===id),guest=s.guest_package_requests.find(p=>p.id===b?.guest_package_request_id);if(guest&&holdsSlot(b.status))guest.remaining++;deleteAdminDemo(s,id);persist();}
 export async function ensureAdminWeek(week){
   if(isLive){try{return await rpc('ensure_admin_week',{p_monday:week});}catch(error){if(/ensure_admin_week|schema cache/i.test(error.message))throw new Error('Apply 202611200004_hourly_availability.sql in the Supabase SQL Editor, then refresh to enable the full hourly calendar.');throw error;}}
   seedAdminWeek(demoState(),week);persist();
@@ -154,4 +154,23 @@ export async function requestGuestPackage({token,name,email,productId,slotIds}){
   if(s.guest_package_requests.some(r=>r.request_token===token))return;
   validatePreferredDates(s.products.find(p=>p.id===productId),slotIds,s.slots,s.bookings,'guest-request');
   s.guest_package_requests.push({id:crypto.randomUUID(),request_token:token,...contact,product_id:productId,preferred_slot_ids:[...slotIds],status:'pending',created_at:new Date().toISOString()});persist();
+}
+
+export async function activateGuestPackage(id){
+  if(isLive)return rpc('activate_guest_package',{p_request:id});
+  const s=demoState(),backup=structuredClone(s),request=s.guest_package_requests.find(p=>p.id===id);
+  if(!request)throw new Error('Guest request not found.');
+  if(request.status==='active')return;
+  if(request.status!=='pending')throw new Error('This request is no longer pending.');
+  try{
+    const p=s.products.find(p=>p.id===request.product_id),guestId=crypto.randomUUID();
+    s.guest_customers.push({id:guestId,name:request.name,email:request.email});
+    Object.assign(request,{status:'active',guest_customer_id:guestId,remaining:p.sessions,expires_at:expiryFor(p)});
+    for(const slotId of request.preferred_slot_ids||[]){
+      const bookingId=saveAdminDemo(s,{slot_id:slotId,guest_customer_id:guestId,name:request.name,email:request.email,format:p.kind,status:'pending'});
+      s.bookings.find(b=>b.id===bookingId).guest_package_request_id=id;request.remaining--;
+      if(request.remaining<0)throw new Error('This guest package has no sessions left.');
+    }
+    persist();
+  }catch(error){demo=backup;throw error;}
 }

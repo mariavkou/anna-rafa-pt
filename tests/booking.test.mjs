@@ -401,3 +401,22 @@ test('guest date selection grays out new slots at the package limit but allows r
  assert.equal(customerBookingSlotState({...slot,id:'one'},[],'guest',product,now,selected),'available');
  assert.equal(customerBookingSlotState(slot,[],'guest',product,now,selected.slice(1)),'available');
 });
+
+test('guest activation creates pending dates, confirms separately and refunds cancellation once',async()=>{
+ const previous=globalThis.localStorage,storage=new Map();globalThis.localStorage={getItem:k=>storage.get(k)||null,setItem:(k,v)=>storage.set(k,v)};
+ try{
+  const api=await import('../src/booking/api.js?guest-activation-test');
+  const data=await api.snapshot(),slots=data.slots.filter(s=>s.kind==='group'&&Date.parse(s.starts_at)>Date.now()+86400000).slice(0,2);
+  await api.requestGuestPackage({token:crypto.randomUUID(),name:'Guest',email:'guest@example.com',productId:'group-10',slotIds:slots.map(s=>s.id)});
+  const id=(await api.adminSnapshot()).guest_package_requests[0].id;
+  await api.activateGuestPackage(id);await api.activateGuestPackage(id);
+  let admin=await api.adminSnapshot(),request=admin.guest_package_requests[0];
+  assert.equal(request.status,'active');assert.equal(request.remaining,8);assert.equal(admin.bookings.length,2);assert.ok(admin.bookings.every(b=>b.status==='pending'));assert.equal(admin.guest_customers.length,1);
+  await api.adminConfirmBooking(admin.bookings[0].id);
+  assert.equal((await api.adminSnapshot()).guest_package_requests[0].remaining,8);
+  await api.cancelBooking(admin.bookings[0].id,true);
+  admin=await api.adminSnapshot();assert.equal(admin.guest_package_requests[0].remaining,9);
+  await assert.rejects(()=>api.cancelBooking(admin.bookings[0].id,true),/already been cancelled/);
+  assert.equal((await api.adminSnapshot()).guest_package_requests[0].remaining,9);
+ }finally{globalThis.localStorage=previous;}
+});
