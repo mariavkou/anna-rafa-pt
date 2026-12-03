@@ -107,3 +107,22 @@
 
 .customer-app .date-slot strong{line-height:1.2}
 .customer-app .date-slot small{font-size:12px;line-height:1.15;margin-top:2px;max-width:100%;overflow-wrap:anywhere}
+
+.customer-app .profile-progress .progress-completed,.customer-app .profile-progress .progress-completed strong{color:#a53f36}
+.customer-app .profile-progress .progress-booked,.customer-app .profile-progress .progress-booked strong{color:#a85d10}
+.customer-app .profile-progress .progress-to-book,.customer-app .profile-progress .progress-to-book strong{color:#3c6a32}
+.customer-app .customer-profile .status-note a,.customer-app .my-bookings .status-note a{font-weight:600;text-decoration:underline;text-underline-offset:3px}
+
+.customer-app .package-request{font-size:14px}
+.customer-app .package-request h2{font-size:23px}
+.customer-app .package-request h3{font-size:16px}
+.customer-app .package-request h4{font-size:14px}
+.booking-page .customer-app .package-request .btn{font-size:13px}
+.customer-app .request-pending-note{background:#fff4e5;border:1px solid #e0be8b;border-radius:10px;padding:14px;margin:16px 0;color:#805218}
+.customer-app .request-pending-note p{font-size:13px}
+.customer-app .pending-package-booking{border-top:1px solid #e5e2da;padding:20px 0}
+.customer-app .pending-package-heading{display:flex;align-items:center;justify-content:flex-start;gap:12px;flex-wrap:wrap}
+.customer-app .pending-package-heading h3{font-size:16px;margin:0}
+.customer-app .pending-request-badge{background:#fff0db;border:1px solid #e8ca9e;color:#805218;border-radius:16px;padding:4px 9px;font-size:12px}
+.customer-app .my-bookings .empty-bookings{font-size:16px;line-height:1.7}
+.customer-app .my-bookings .empty-bookings a{font-size:17px}

@@ -11,8 +11,8 @@ function customerRoutes() {
   let building = false
   const rewrite = server => {
     server.middlewares.use((req, _res, next) => {
-      if (/^\/(profile|booking)\/?(?:\?|$)/.test(req.url || '')) {
-        req.url = req.url.replace(/^\/(profile|booking)\/?/, '/bookings.html')
+      if (/^\/(profile|booking|my-bookings)\/?(?:\?|$)/.test(req.url || '')) {
+        req.url = req.url.replace(/^\/(profile|booking|my-bookings)\/?/, '/bookings.html')
       }
       next()
     })
@@ -25,7 +25,7 @@ function customerRoutes() {
     async closeBundle() {
       if (!building) return
       const html = await readFile(resolve(outputDirectory, 'bookings.html'), 'utf8')
-      for (const route of ['profile', 'booking']) {
+      for (const route of ['profile', 'booking', 'my-bookings']) {
         await mkdir(resolve(outputDirectory, route), { recursive: true })
         await writeFile(resolve(outputDirectory, route, 'index.html'), html)
       }

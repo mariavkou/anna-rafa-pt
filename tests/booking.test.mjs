@@ -91,8 +91,10 @@ test('failed admin edits leave credits, guests, and bookings unchanged',()=>{
  const {state,pkg,slot}=fixture();const b=bookDemo(state,pkg.id,slot.id,undefined,now),before=structuredClone(state);
  assert.throws(()=>saveAdminDemo(state,{...b,format:'group',status:'confirmed'},now),/training format/);
  assert.deepEqual(state,before);
- assert.throws(()=>saveAdminDemo(state,{slot_id:slot.id,format:'person',status:'confirmed',name:'Guest'},now),/fully booked/);
- assert.deepEqual(state,before);
+ saveAdminDemo(state,{slot_id:slot.id,format:'person',status:'confirmed',name:'Second customer'},now);
+ const full=structuredClone(state);
+ assert.throws(()=>saveAdminDemo(state,{slot_id:slot.id,format:'person',status:'confirmed',name:'Third customer'},now),/fully booked/);
+ assert.deepEqual(state,full);
 });
 test('pending requests return credits even inside 24 hours; confirmed late cancellations do not',()=>{
  const {state,pkg,slot}=fixture();const b=bookDemo(state,pkg.id,slot.id,undefined,now);
@@ -252,4 +254,65 @@ test('booking calendar enables only available slots matching the selected packag
  assert.equal(customerBookingSlotState({...personal,starts_at:new Date(now-1).toISOString()},[],'me',personalProduct,now),'unavailable');
  assert.equal(customerBookingSlotState({...personal,reserved:1},[],'me',personalProduct,now),'unavailable');
  assert.equal(customerBookingSlotState(personal,[{slot_id:'p',customer_id:'me',status:'confirmed'}],'me',personalProduct,now),'unavailable');
+});
+
+test('calendar identifies saved package date requests only for the owning customer and pending packages',async()=>{
+ const {pendingPackageForSlot}=await import('../src/booking/customerProfile.js');
+ const pkg={id:'request',customer_id:'me',status:'pending',preferred_slot_ids:['date']};
+ assert.equal(pendingPackageForSlot('date',[pkg],'me')?.id,'request');
+ assert.equal(pendingPackageForSlot('date',[pkg],'other'),undefined);
+ assert.equal(pendingPackageForSlot('other-date',[pkg],'me'),undefined);
+ assert.equal(pendingPackageForSlot('date',[{...pkg,status:'active'}],'me'),undefined);
+ assert.equal(pendingPackageForSlot('date',[{...pkg,preferred_slot_ids:undefined}],'me'),undefined);
+});
+
+test('admin calendar includes pending dates from all customers without adding held capacity',async()=>{
+ const {pendingPackagesForSlot}=await import('../src/booking/customerProfile.js');
+ const packages=[{id:'a',customer_id:'one',status:'pending',preferred_slot_ids:['date']},{id:'b',customer_id:'two',status:'pending',preferred_slot_ids:['date','other']},{id:'c',status:'active',preferred_slot_ids:['date']},{id:'d',status:'pending'}];
+ assert.deepEqual(pendingPackagesForSlot('date',packages).map(p=>p.id),['a','b']);
+ assert.deepEqual(pendingPackagesForSlot('other',packages).map(p=>p.id),['b']);
+ assert.deepEqual(pendingPackagesForSlot('missing',packages),[]);
+ assert.equal(packages[0].status,'pending');
+});
+
+test('separate activation keeps dates pending until each confirmation without charging twice',async()=>{
+ const previous=globalThis.localStorage,storage=new Map();
+ globalThis.localStorage={getItem:key=>storage.get(key)||null,setItem:(key,value)=>storage.set(key,value)};
+ try{
+  const api=await import('../src/booking/api.js?separate-review-test');
+  const state=await api.snapshot(),dates=state.slots.filter(s=>s.kind==='personal'&&Date.parse(s.starts_at)>Date.now()+86400000).slice(0,2);
+  const id=await api.requestPackageWithDates('online-5',dates.map(s=>s.id));
+  await api.activatePackageForReview(id);await api.activatePackageForReview(id);
+  let result=await api.adminSnapshot();
+  assert.equal(result.packages.find(p=>p.id===id).remaining,3);
+  assert.equal(result.bookings.length,2);assert.ok(result.bookings.every(b=>b.status==='pending'));
+  await api.adminConfirmBooking(result.bookings[0].id);
+  result=await api.adminSnapshot();assert.equal(result.bookings.filter(b=>b.status==='confirmed').length,1);assert.equal(result.packages.find(p=>p.id===id).remaining,3);
+ }finally{globalThis.localStorage=previous;}
+});
+
+ test('admin personal and duo slots allow two customers and reject a third',()=>{
+  const {state,slot,pkg}=fixture();
+  saveAdminDemo(state,{slot_id:slot.id,customer_id:'demo-customer',package_id:pkg.id,format:'online',status:'pending'},now);
+  const second=saveAdminDemo(state,{slot_id:slot.id,format:'duo',status:'confirmed',name:'Second customer'},now);
+  assert.equal(state.bookings.filter(b=>holdsSlot(b.status)).length,2);
+  assert.throws(()=>saveAdminDemo(state,{slot_id:slot.id,format:'person',status:'confirmed',name:'Third'},now),/fully booked/);
+  cancelDemo(state,second,true,now);
+  assert.doesNotThrow(()=>saveAdminDemo(state,{slot_id:slot.id,format:'person',status:'confirmed',name:'Replacement'},now));
+ });
+
+test('admin Duo pair saves two customers for one package credit and rolls back invalid pairs',async()=>{
+ const previous=globalThis.localStorage,storage=new Map();
+ globalThis.localStorage={getItem:k=>storage.get(k)||null,setItem:(k,v)=>storage.set(k,v)};
+ try{
+  const api=await import('../src/booking/api.js?duo-pair-test');
+  const pkg=await api.selectPackage('duo-10'),state=await api.snapshot();
+  const slot=state.slots.find(s=>s.kind==='personal'&&Date.parse(s.starts_at)>Date.now()+86400000);
+  const first={slot_id:slot.id,format:'duo',status:'confirmed',customer_id:'demo-customer',package_id:pkg};
+  await assert.rejects(()=>api.adminSaveBooking({...first,second_customer:{customer_id:null,guest_customer_id:null,name:'',email:''}}),/customer name/);
+  let after=await api.adminSnapshot();assert.equal(after.bookings.length,0);assert.equal(after.packages.find(p=>p.id===pkg).remaining,10);
+  const ids=await api.adminSaveBooking({...first,second_customer:{customer_id:null,guest_customer_id:null,name:'Duo partner',email:''}});
+  after=await api.adminSnapshot();assert.equal(ids.length,2);assert.equal(after.bookings.length,2);assert.equal(after.packages.find(p=>p.id===pkg).remaining,9);
+  await assert.rejects(()=>api.adminSaveBooking({...first,customer_id:null,package_id:null,name:'Third customer'}),/fully booked/);
+ }finally{globalThis.localStorage=previous;}
 });

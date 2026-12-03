@@ -6,5 +6,5 @@ import './App.css';
 import './bookings.css';
 
 createRoot(document.getElementById('root')).render(
-  <StrictMode><main className="booking-page admin-page"><div className="booking-inner"><AdminCalendar/></div></main></StrictMode>,
+  <StrictMode><AdminCalendar/></StrictMode>,
 );

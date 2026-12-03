@@ -1,3 +1,4 @@
+export const adminCustomerLimit = slot => slot.kind === 'group' ? 6 : 2;
 export const holdsSlot = status => status === 'pending' || status === 'confirmed';
 export const ZONE = 'Europe/Zurich';
 // Day indexes begin on Monday. These hours are reserved for online groups.
@@ -91,7 +92,7 @@ export function saveAdminDemo(state, values, now=Date.now()) {
   if(!['online','person','duo','group'].includes(values.format) || !['pending','confirmed'].includes(values.status)) throw new Error('Choose a valid format and status.');
   if((values.format==='group')!==(slot.kind==='group')) throw new Error('The slot does not match the training format.');
   const others=state.bookings.filter(b=>b.id!==old?.id && holdsSlot(b.status) && b.slot_id===slot.id);
-  if(others.length>=slot.capacity) throw new Error('This slot is fully booked.');
+  if(others.length>=adminCustomerLimit(slot)) throw new Error('This slot is fully booked.');
   let guestId=values.guest_customer_id||null;
   if(values.customer_id) {
     if(!state.profiles.some(p=>p.id===values.customer_id && p.role!=='admin')) throw new Error('Choose a customer account.');

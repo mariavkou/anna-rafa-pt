@@ -252,3 +252,6 @@ header nav .nav-action:hover{color:var(--beige)}
 header nav .nav-action:disabled{opacity:.6;cursor:wait}
 header nav .nav-action:focus-visible{outline:2px solid currentColor;outline-offset:5px}
 .bookings-body header nav .nav-action:hover{color:#606d51}
+
+header nav a[aria-current="page"]{color:var(--beige);font-weight:600;text-decoration:underline;text-decoration-thickness:2px;text-underline-offset:8px}
+.bookings-body header nav a[aria-current="page"]{color:#405137}

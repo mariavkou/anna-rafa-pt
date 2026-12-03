@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react';
 import CustomerProfile from './CustomerProfile';
-import { customerSlotState, customerBookingSlotState, packageForSlot } from '../booking/customerProfile';
+import { customerSlotState, customerBookingSlotState, packageForSlot, pendingPackageForSlot } from '../booking/customerProfile';
 import * as api from '../booking/api';
 import { FORMATS, money, productLabel, dayKey, prettyDate, timeLabel, monday, addDays, availableCredits, compatible, holdsSlot } from '../booking/model';
 import './BookingCalendar.css';
@@ -27,7 +27,7 @@ export default function BookingCalendar({onProfileNameChange,view='profile',trai
   const selectedProduct=product(selectedPackage?.product_id)||offers.find(p=>p.id===selectedProductId)||offers[0];
   const active=availableCredits(selectedPackage);
   const weekDays=Array.from({length:7},(_,i)=>addDays(week,i));
-  const weeklySlots=data.slots.filter(s=>weekDays.includes(dayKey(s.starts_at)));
+  const weeklySlots=data.slots.filter(s=>weekDays.includes(dayKey(s.starts_at))&&(view!=='profile'||(customerSlotState(s,data.bookings,customerId)!=='unavailable'||pendingPackageForSlot(s.id,ownPackages,customerId))));
   const refresh=async()=>{const next=await api.snapshot();setData(next);return next;};
 
   useEffect(()=>{
@@ -52,8 +52,7 @@ export default function BookingCalendar({onProfileNameChange,view='profile',trai
     if(pkg.status==='active'&&requestedSlot&&customerSlotState(requestedSlot,data.bookings,customerId)==='available'&&packageForSlot(requestedSlot,[pkg],data.products,pkg.id))setChosen([requestedSlot.id]);
   },[loading]);
   useEffect(()=>{
-    if(view==='booking'||loading||busy||!offers.length||selectedPackage)return;
-    let alive=true;
+    if(view!=='profile'||loading||busy||!offers.length||selectedPackage)return;
     // Reuse owned credits before proposing a new package. Merely viewing the
     // live page never creates a package request or grants credits.
     const owned=packages.find(p=>availableCredits(p)&&(!selectedProductId||p.product_id===selectedProductId));
@@ -61,13 +60,6 @@ export default function BookingCalendar({onProfileNameChange,view='profile',trai
     setSelectedProductId(id);
     const existing=owned||packages.find(p=>p.product_id===id&&p.status==='pending');
     if(existing){setPackageId(existing.id);return;}
-    if(!api.isLive){
-      api.selectPackage(id).then(async selected=>{
-        const next=await api.snapshot();
-        if(alive){setData(next);setPackageId(selected);}
-      }).catch(e=>{if(alive)setError(e.message);});
-    }
-    return()=>{alive=false;};
   },[loading,busy,format,customerId,selectedProductId,packageId,data.products,data.packages]);
   async function run(action){setBusy(true);setError('');setNotice('');try{await action();}catch(e){setError(e.message);try{await refresh();}catch{/* Keep the original action error visible. */}}finally{setBusy(false);}}
   function changeFormat(next){if(chosen.length){setError('Save or remove your selected dates before changing training formats.');return;}setFormat(next);setPackageId('');setSelectedProductId('');setChosen([]);setNotice('');}
@@ -79,7 +71,7 @@ export default function BookingCalendar({onProfileNameChange,view='profile',trai
   async function submitPackageRequest(){await run(async()=>{
     const id=await api.requestPackageWithDates(selectedProduct.id,chosen);
     await refresh();setPackageId(id);
-    setNotice('Package activation requested. Anna will review your package and preferred dates. You can update this request while it is pending.');
+    setNotice('Request sent — waiting for Anna’s confirmation. Your selected dates are included in the request. You can still add more dates and update it.');
   });}
   function selectOwnedPackage(pkg){
     if(chosen.length&&pkg.id!==packageId){setError('Save or remove your selected dates before switching packages.');return;}
@@ -112,6 +104,8 @@ export default function BookingCalendar({onProfileNameChange,view='profile',trai
     setError('');setChosen([...chosen,s.id]);
   }
   async function confirmDates(){await run(async()=>{await api.reserveDates(packageId,chosen);setChosen([]);await refresh();setNotice(`${api.isLive?'Requests sent':'Saved in this preview'}: your dates are held until Anna confirms. Package credits have been allocated.`);});}
+  const pendingPackages=ownPackages.filter(p=>p.status==='pending');
+  const requestChanged=selectedPackage?.status==='pending'&&(chosen.length!==(selectedPackage.preferred_slot_ids||[]).length||chosen.some(id=>!(selectedPackage.preferred_slot_ids||[]).includes(id)));
   const upcoming=data.bookings.filter(b=>holdsSlot(b.status)&&slot(b.slot_id)&&Date.parse(slot(b.slot_id).starts_at)>Date.now()&&(b.customer_id===customerId)).sort((a,b)=>Date.parse(slot(a.slot_id).starts_at)-Date.parse(slot(b.slot_id).starts_at));
 
   return <div className={`booking-calendar calendar-app customer-app ${format==='group'?'group-calendar':''}`}>
@@ -142,25 +136,26 @@ export default function BookingCalendar({onProfileNameChange,view='profile',trai
       </section>
       </>}
       {view==='profile'&&(user||!api.isLive)&&<CustomerProfile packages={ownPackages} products={data.products} bookings={data.bookings} slots={data.slots} selectedId={packageId} onSelect={selectOwnedPackage} busy={busy}/>}
-      <section className="panel" aria-labelledby="choose-dates">
+      {view!=='bookings'&&<section className="panel" aria-labelledby="choose-dates">
         <h2 id="choose-dates">My calendar</h2>
-        {view==='booking'?<p className="status-note">Choose preferred dates for your selected package, or leave them for later. These dates are not reserved until Anna approves your request.</p>:!selectedPackage?<p className="status-note">Choose an active package from your profile, or use “Book new package” in the navigation. Anna activates new packages before dates can be booked.</p>:<p className="status-note">{selectedPackage.status==='pending'?'Your package is awaiting activation by Anna. You can browse availability; date selection unlocks after activation.':`${FORMATS.find(f=>f.id===selectedProduct?.kind)?.label} · ${selectedPackage.remaining} sessions left to book · ${chosen.length} selected.`}</p>}
+        {view==='booking'?<p className="status-note">Choose preferred dates for your selected package, or leave them for later. These dates are not reserved until Anna approves your request.</p>:!selectedPackage?<p className="status-note">Choose an active package from your profile, or use “Book a new package” in the navigation. Anna activates new packages before dates can be booked.</p>:<p className="status-note">{selectedPackage.status==='pending'?'Your package is awaiting activation by Anna. You can browse availability; date selection unlocks after activation.':`${FORMATS.find(f=>f.id===selectedProduct?.kind)?.label} · ${selectedPackage.remaining} sessions left to book · ${chosen.length} selected.`}</p>}
         <p className="foot">{view==='booking'?'Only available times for your selected training format are green. Other formats, booked and past times are gray. Submit your preferred dates in the activation request below.':'Your group and personal bookings appear together. Choose a green time to book with a matching active package. Save one package’s dates before switching to another.'}</p>
-        <div className="calendar-legend" aria-label="Calendar colours"><span><i className="legend-own"/>Orange · My bookings</span><span><i className="legend-available"/>Green · Available</span><span><i className="legend-unavailable"/>Gray · Unavailable for this package</span><span><i className="legend-chosen"/>Outlined · Selected to book</span></div>
+        <div className="calendar-legend" aria-label="Calendar colours"><span><i className="legend-own"/>Orange · Requested / booked</span><span><i className="legend-available"/>Green · Available</span>{view==='booking'&&<span><i className="legend-unavailable"/>Gray · Unavailable for this package</span>}<span><i className="legend-chosen"/>Outlined · Selected to book</span></div>
         <WeekNavigation week={week} setWeek={setWeek}/>
         <div className="calendar-scroll"><div className="date-grid">{weekDays.map(day=><div className="calendar-day" key={day}><h3>{prettyDate(`${day}T12:00Z`)}</h3>{weeklySlots.filter(s=>dayKey(s.starts_at)===day).sort((a,b)=>Date.parse(a.starts_at)-Date.parse(b.starts_at)).map(s=>{
+          const requestedPackage=pendingPackageForSlot(s.id,ownPackages,customerId);
           const own=customerSlotState(s,data.bookings,customerId)==='own';
-          const state=view==='profile'&&own?'own':customerBookingSlotState(s,data.bookings,customerId,selectedProduct);
+          const state=own||requestedPackage?'own':view==='profile'?customerSlotState(s,data.bookings,customerId):customerBookingSlotState(s,data.bookings,customerId,selectedProduct);
           const booking=data.bookings.find(b=>b.slot_id===s.id&&b.customer_id===customerId&&holdsSlot(b.status));
-          const pkg=ownPackages.find(p=>p.id===booking?.package_id);
+          const pkg=ownPackages.find(p=>p.id===booking?.package_id)||requestedPackage;
           const label=FORMATS.find(f=>f.id===(booking?.format||product(pkg?.product_id)?.kind))?.label || (s.kind==='group'?'Online Group':'Personal / Duo');
           const selected=chosen.includes(s.id);
-          const status=state==='own'?(booking.status==='pending'?'My booking · pending':'My booking · confirmed'):state==='unavailable'?(Date.parse(s.starts_at)<=Date.now()?'Past':own?'Already booked':!s.is_open?'Unavailable':selectedProduct&&!compatible(selectedProduct,s)?'':'Fully booked'):s.kind==='group'?`${s.capacity-reserved(s)} places available`:'Available';
-          return <button key={s.id} type="button" className={`date-slot customer-slot-${state} ${selected?'selected':''}`} disabled={busy||state!=='available'} aria-pressed={selected} aria-label={`${prettyDate(s.starts_at)} ${timeLabel(s.starts_at)} · ${label} · ${status}${selected?' · Selected to book':''}`} onClick={()=>pickCalendarDate(s)}><strong>{timeLabel(s.starts_at)}</strong><small>{label}</small><small>{selected?'✓ Selected':status}</small></button>;
+          const status=state==='own'?(requestedPackage||booking?.status==='pending'?'Awaiting confirmation':'My booking · confirmed'):state==='unavailable'?(Date.parse(s.starts_at)<=Date.now()?'Past':own?'Already booked':!s.is_open?'Unavailable':selectedProduct&&!compatible(selectedProduct,s)?'':'Fully booked'):s.kind==='group'?`${s.capacity-reserved(s)} places available`:'Available';
+          return <button key={s.id} type="button" className={`date-slot customer-slot-${state} ${selected?'selected':''}`} disabled={busy||state!=='available'} aria-pressed={selected} aria-label={`${prettyDate(s.starts_at)} ${timeLabel(s.starts_at)} · ${label} · ${status}${selected?' · Selected to book':''}`} onClick={()=>pickCalendarDate(s)}><strong>{timeLabel(s.starts_at)}</strong><small>{label}</small><small>{state==='own'?status:selected?'✓ Selected':status}</small></button>;
         })}{!weeklySlots.some(s=>dayKey(s.starts_at)===day)&&<small>No published sessions</small>}</div>)}</div></div>
         <p className="foot">60-minute sessions · Times shown in Europe/Zurich · Availability is checked again when you confirm.</p>
         {view==='profile'&&chosen.length>0&&<div className="reservation-summary"><h3>Your selected dates</h3><ul>{chosen.map(id=>{const s=slot(id);return s&&<li key={id}>{prettyDate(s.starts_at)} at {timeLabel(s.starts_at)}<button className="text-action" onClick={()=>setChosen(chosen.filter(x=>x!==id))} disabled={busy}>Remove</button></li>;})}</ul><p>{selectedPackage.remaining-chosen.length} sessions will remain in this package.</p><button className="btn primary" disabled={busy||!active} onClick={confirmDates}>{busy?'Saving…':`${api.isLive?'Request':'Save preview'} ${chosen.length} ${chosen.length===1?'booking':'bookings'}`}</button></div>}
-      </section>
+      </section>}
     </>
     {view==='booking'?<section className="panel package-request" aria-labelledby="package-request-heading">
       <h2 id="package-request-heading">Request package activation</h2>
@@ -169,9 +164,9 @@ export default function BookingCalendar({onProfileNameChange,view='profile',trai
       <h4>Preferred dates ({chosen.length})</h4>
       {chosen.length?<ul className="request-dates">{chosen.map(id=>{const s=slot(id);return <li key={id}><span>{s?`${prettyDate(s.starts_at)} at ${timeLabel(s.starts_at)}`:'Date no longer available'}</span><button type="button" className="text-action" disabled={busy} onClick={()=>setChosen(chosen.filter(value=>value!==id))}>Remove</button></li>;})}</ul>:<p className="status-note">No dates selected. You can choose all your dates after activation.</p>}
       {selectedProduct&&chosen.length>0&&<p className="foot">{selectedProduct.sessions-chosen.length} sessions can be scheduled later. Preferred dates do not hold a place until approved.</p>}
-      {selectedPackage?.status==='pending'&&<p className="status-note">Awaiting Anna’s review. You can update the preferred dates in your request.</p>}
+      {selectedPackage?.status==='pending'&&<div className="request-pending-note" role="status"><strong>Waiting for Anna’s confirmation</strong><p>Your package and submitted dates are awaiting approval. They are not confirmed reservations yet.</p>{requestChanged&&<p>You have unsent date changes. Click “Update activation request” to send them to Anna.</p>}<button type="button" className="text-action" disabled={busy} onClick={()=>document.getElementById('choose-dates')?.scrollIntoView({behavior:'smooth',block:'start'})}>Add more dates</button><a className="text-action" href="/my-bookings">View my bookings and requests</a></div>}
       <button type="button" className="btn primary" disabled={busy||!selectedProduct||(api.isLive&&!user)} onClick={submitPackageRequest}>{busy?'Sending…':selectedPackage?.status==='pending'?'Update activation request':'Request activation'}</button>
-    </section>:<section className="panel my-bookings"><h2>My bookings</h2><p className="foot">Pending requests return their credit when cancelled. For confirmed sessions, cancel at least 24 hours in advance to return the credit. Anna’s cancellations always return it.</p>{upcoming.length===0&&<p className="status-note">No upcoming bookings. Choose available dates in your calendar above.</p>}{upcoming.map(b=>{const s=slot(b.slot_id),pkg=data.packages.find(p=>p.id===b.package_id),p=product(pkg?.product_id);return <div className="booking-row" key={b.id}><div><strong>{prettyDate(s.starts_at)} · {timeLabel(s.starts_at)}</strong><p>{FORMATS.find(f=>f.id===(b.format||p?.kind))?.label} · {b.status==='pending'?'Awaiting confirmation':'Confirmed'}</p></div><div className="row"><button className="btn" disabled={busy} onClick={()=>setCancelTarget(b)}>Cancel booking</button></div></div>;})}</section>}
+    </section>:view==='bookings'?<section className="panel my-bookings"><h2>My bookings</h2><p className="foot">Pending requests return their credit when cancelled. For confirmed sessions, cancel at least 24 hours in advance to return the credit. Anna’s cancellations always return it.</p>{pendingPackages.map(pkg=>{const p=product(pkg.product_id);return <article className="pending-package-booking" key={pkg.id}><div className="pending-package-heading"><h3>{FORMATS.find(f=>f.id===p?.kind)?.label} · {p?productLabel(p):'Package request'}</h3><span className="pending-request-badge">Waiting for Anna’s confirmation</span></div>{pkg.preferred_slot_ids?.length?<ul className="request-dates">{pkg.preferred_slot_ids.map(id=>{const s=slot(id);return <li key={id}><span>{s?`${prettyDate(s.starts_at)} · ${timeLabel(s.starts_at)}`:'Date no longer available'}</span><span className="pending-request-badge">Awaiting confirmation</span></li>;})}</ul>:<p>No dates selected yet. You can add dates now or after activation.</p>}<p className="foot">Requested dates are awaiting approval and are not confirmed reservations yet.</p><a className="btn" href={`/booking?package=${encodeURIComponent(pkg.id)}#choose-dates`}>Add or change dates</a></article>;})}{upcoming.length===0&&pendingPackages.length===0&&<p className="status-note empty-bookings">No upcoming bookings. <a href="/booking">Book a new package</a> to reserve your sessions.</p>}{upcoming.map(b=>{const s=slot(b.slot_id),pkg=data.packages.find(p=>p.id===b.package_id),p=product(pkg?.product_id);return <div className="booking-row" key={b.id}><div><strong>{prettyDate(s.starts_at)} · {timeLabel(s.starts_at)}</strong><p>{FORMATS.find(f=>f.id===(b.format||p?.kind))?.label} · {b.status==='pending'?'Awaiting confirmation':'Confirmed'}</p></div><div className="row"><button className="btn" disabled={busy} onClick={()=>setCancelTarget(b)}>Cancel booking</button></div></div>;})}</section>:null}
     {cancelTarget&&<div className="panel confirmation" role="region" aria-label="Confirm cancellation"><h3>Cancel this booking?</h3><p>{!cancelTarget.package_id?'This manual booking will be cancelled. There is no package credit to return.':cancelTarget.status==='pending'||Date.parse(slot(cancelTarget.slot_id).starts_at)-Date.now()>=86400000?'One session will return to the package.':'This is within 24 hours. The session will still be deducted from the package.'}</p><div className="row"><button className="btn" disabled={busy} onClick={()=>setCancelTarget(null)}>Keep booking</button><button className="btn primary" disabled={busy} onClick={()=>run(async()=>{const refund=await api.cancelBooking(cancelTarget.id,false);setCancelTarget(null);await refresh();setNotice(!cancelTarget.package_id?'Booking cancelled.':refund?'Booking cancelled. One credit returned.':'Booking cancelled. The session was used under the 24-hour policy.');})}>Confirm cancellation</button></div></div>}
 
     <section className="panel customer-contact"><h3>Questions? Contact Anna</h3><div className="row"><a className="btn primary" href="https://wa.me/41798636382" target="_blank" rel="noopener noreferrer">WhatsApp</a><a className="btn primary" href="mailto:a.rafailidou@yahoo.com">Email Anna</a><a className="btn primary" href="https://www.instagram.com/anna_rafailidou/" target="_blank" rel="noopener noreferrer">Instagram</a></div></section>

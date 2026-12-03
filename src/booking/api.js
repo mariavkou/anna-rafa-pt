@@ -73,6 +73,17 @@ export async function activatePackage(id){
     persist();
   }catch(error){demo=backup;throw error;}
 }
+export async function activatePackageForReview(id){
+  if(isLive)return rpc('activate_package_for_review',{p_package:id});
+  const s=demoState(),backup=structuredClone(s),pkg=s.packages.find(p=>p.id===id);
+  if(!pkg||pkg.status!=='pending')return;
+  try{
+    const p=s.products.find(p=>p.id===pkg.product_id);
+    pkg.status='active';pkg.expires_at=expiryFor(p);
+    for(const slotId of pkg.preferred_slot_ids||[])saveAdminDemo(s,{slot_id:slotId,customer_id:pkg.customer_id,format:p.kind,status:'pending',package_id:pkg.id});
+    persist();
+  }catch(error){demo=backup;throw error;}
+}
 export async function saveSlot(slot){
   if(isLive)return rpc('save_calendar_slot',{p_id:slot.id||null,p_start:slot.starts_at,p_kind:slot.kind,p_open:slot.is_open});
   const s=demoState(),start=Date.parse(slot.starts_at),end=start+3600000;
@@ -106,6 +117,16 @@ export async function adminSnapshot(){
   return {products,slots,packages,bookings,profiles,guest_customers};
 }
 export async function adminSaveBooking(values){
+  if(values.second_customer){
+    if(values.id||values.format!=='duo')throw new Error('Two customers can be added together only for a new Duo booking.');
+    if(isLive)return rpc('admin_save_duo_booking',{p_slot:values.slot_id,p_first:{customer_id:values.customer_id,guest_customer_id:values.guest_customer_id,name:values.name,email:values.email},p_second:values.second_customer,p_status:values.status,p_package:values.package_id||null});
+    const s=demoState(),backup=structuredClone(s);
+    try{
+      const first=saveAdminDemo(s,values);
+      const second=saveAdminDemo(s,{...values,...values.second_customer,id:undefined,package_id:null,second_customer:undefined});
+      persist();return [first,second];
+    }catch(error){demo=backup;throw error;}
+  }
   if(isLive)return rpc('admin_save_booking',{p_booking:values.id||null,p_slot:values.slot_id,p_customer:values.customer_id||null,p_guest:values.guest_customer_id||null,p_name:values.name||'',p_email:values.email||null,p_format:values.format,p_status:values.status,p_package:values.package_id||null});
   const id=saveAdminDemo(demoState(),values);persist();return id;
 }

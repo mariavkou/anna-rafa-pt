@@ -6,7 +6,7 @@
 .admin-app .admin-stats{display:grid;grid-template-columns:repeat(3,1fr);gap:16px;margin:24px 0}
 .admin-app .admin-stats>span{background:#eeefe8;padding:20px;border:1px solid #dddcd3;border-radius:12px;font-size:14px}
 .admin-app .admin-stats strong{display:block;font-size:28px;font-weight:500;color:#405137;margin-bottom:5px}
-.admin-app .admin-editor{border-color:#89967d;box-shadow:0 2px 12px rgb(40 60 30 / 6%);scroll-margin-top:20px}
+.admin-app .admin-editor{border-color:#dddcd3;box-shadow:none;scroll-margin-top:20px}
 .admin-app .booking-status{display:inline-block;font-size:13px;padding:4px 9px;border-radius:20px;background:#e9ebe3;color:#405137;margin-top:8px;text-transform:capitalize}
 .admin-app .booking-status.pending{background:#f8e2ed;color:#803b5c}
 .admin-app .booking-status.cancelled{background:#ecece9;color:#666}
@@ -31,11 +31,10 @@
 .admin-app .admin-modal{padding:0;border:1px solid #d4d7cc;border-radius:18px;background:#f7f5f0;color:#242722;width:min(860px,calc(100vw - 32px));max-height:calc(100dvh - 40px);overflow:auto;overscroll-behavior:contain;box-shadow:0 24px 80px rgb(20 30 15 / 25%)}
 .admin-app .admin-modal::backdrop{background:rgb(20 25 18 / 48%)}
 .admin-app .admin-modal-content{padding:24px}
-.admin-app .admin-modal-toolbar{display:flex;justify-content:flex-end;margin-bottom:12px}
 .admin-app .admin-modal .panel{margin:12px 0}
 .admin-app .admin-modal .panel:first-of-type{margin-top:0}
 .admin-app .admin-modal .panel:last-child{margin-bottom:0}
-.admin-app .admin-modal h2{font-size:28px}
+.admin-app .admin-modal h2{font-size:24px}
 @media(max-width:600px){.admin-app .admin-modal{width:calc(100vw - 20px);max-height:calc(100dvh - 20px)}.admin-app .admin-modal-content{padding:14px}.admin-app .admin-modal .formgrid{grid-template-columns:1fr}}
 
 .admin-app [hidden]{display:none!important}
@@ -59,3 +58,43 @@
 .admin-app .customer-dates .booking-status{margin:0}
 .admin-app .admin-tabs button:focus-visible,.admin-app .customer-choice:focus-visible{outline:2px solid #405137;outline-offset:3px}
 @media(max-width:700px){.admin-app .customer-workspace{grid-template-columns:1fr}.admin-app .customer-list{max-height:240px}.admin-app .customer-package{padding:14px}}
+
+.admin-app .admin-navigation{display:flex;align-items:center;justify-content:space-between;gap:18px;border-bottom:1px solid #d4d7cc;margin:24px 0;padding-bottom:12px}
+.admin-app .admin-navigation .admin-tabs{margin:0;padding:0;border:0;flex-wrap:wrap}
+.admin-app .admin-sign-out{white-space:nowrap}
+@media(max-width:600px){.admin-app .admin-navigation{gap:10px;flex-wrap:wrap}.admin-app .admin-navigation .admin-tabs button{padding:10px 14px}}
+
+.admin-app .admin-topbar .admin-heading{font-family:Arial,Helvetica,sans-serif;font-size:clamp(20px,3vw,28px);font-weight:600;letter-spacing:.18em;text-transform:uppercase;color:#606d51;line-height:1.4}
+
+.admin-app .admin-modal{font-size:14px;line-height:1.5}
+.admin-app .admin-modal h3{font-size:16px}
+.admin-app .admin-modal .booking-row p{font-size:12px}
+.booking-page .admin-app .admin-modal .btn{font-size:13px}
+.admin-app .admin-modal input,.admin-app .admin-modal select{font-size:14px}
+
+.admin-app .btn,.admin-app .btn:hover,.admin-app .btn:active{box-shadow:none}
+.admin-app .btn:focus:not(:focus-visible){outline:none;box-shadow:none}
+.admin-app .btn:focus-visible{outline:2px solid #60734f;outline-offset:3px}
+
+.admin-app .slot-customer{padding:18px 0;border-top:1px solid #e5e2da}
+.admin-app .slot-status-row{display:flex;align-items:center;flex-wrap:wrap;gap:10px;margin:12px 0;font-size:13px}
+.admin-app .slot-status-row .booking-status{margin:0;text-transform:none}
+.admin-app .slot-status-row .btn{padding:8px 12px}
+
+.admin-app .admin-modal-footer{display:flex;justify-content:center;margin-top:20px}
+
+.admin-app #admin-slot-editor select:focus:not(:focus-visible){outline:none;box-shadow:none}
+.admin-app #admin-slot-editor select:focus-visible{outline:none;box-shadow:none;border-color:#879a75}
+
+.admin-app #admin-slot-editor select,.admin-app #admin-slot-editor select:focus{outline:none;box-shadow:none}
+
+.admin-app .admin-modal .admin-editor>p{font-size:13px;line-height:1.5}
+.admin-app .admin-modal .admin-editor label{font-size:13px}
+.admin-app .admin-modal .admin-editor input,.admin-app .admin-modal .admin-editor select{font-size:13px;padding:10px 12px}
+.admin-app .admin-modal .admin-editor select:focus{outline:none;box-shadow:none}
+.admin-app .admin-modal .admin-editor select:focus-visible{border-color:#879a75}
+
+.admin-app .slot-status-row .admin-row-actions{margin-left:auto;align-items:center}
+.admin-app .slot-status-row .admin-row-actions .btn{min-height:38px;padding:8px 12px;background:#fff;color:#242722;border:1px solid #dddcd3;border-radius:12px;font-size:13px;font-weight:500}
+.admin-app .slot-status-row .admin-row-actions .btn:hover{background:#f0eee7}
+@media(max-width:600px){.admin-app .slot-status-row .admin-row-actions{margin-left:0}}

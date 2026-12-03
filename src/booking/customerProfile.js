@@ -27,3 +27,11 @@ export function packageForSlot(slot, packages, products, preferredId, now = Date
     return product && availableCredits(pkg, now) && compatible(product, slot) && (!pkg.expires_at || Date.parse(slot.starts_at) < Date.parse(pkg.expires_at));
   });
 }
+
+export function pendingPackageForSlot(slotId, packages, customerId) {
+  return packages.find(pkg => pkg.customer_id === customerId && pkg.status === 'pending' && pkg.preferred_slot_ids?.includes(slotId));
+}
+
+export function pendingPackagesForSlot(slotId, packages) {
+  return packages.filter(pkg => pkg.status === 'pending' && pkg.preferred_slot_ids?.includes(slotId));
+}

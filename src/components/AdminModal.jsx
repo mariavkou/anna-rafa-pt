@@ -8,6 +8,7 @@ export default function AdminModal({open,label,busy,onClose,children}) {
     const previousFocus=document.activeElement;
     const previousOverflow=document.body.style.overflow;
     element.showModal();
+    element.focus({preventScroll:true});
     document.body.style.overflow='hidden';
     return()=>{
       element.close();
@@ -15,7 +16,8 @@ export default function AdminModal({open,label,busy,onClose,children}) {
       if(previousFocus?.isConnected)previousFocus.focus({preventScroll:true});
     };
   },[open]);
-  return <dialog ref={dialog} className="admin-modal" aria-label={label}
+  useEffect(()=>{if(open)dialog.current?.focus({preventScroll:true});},[open,label]);
+  return <dialog ref={dialog} className="admin-modal" aria-label={label} tabIndex={-1}
     onCancel={event=>{event.preventDefault();if(!busy)onClose();}}
     onClick={event=>{
       if(busy||event.target!==event.currentTarget)return;
@@ -23,8 +25,8 @@ export default function AdminModal({open,label,busy,onClose,children}) {
       if(event.clientX<bounds.left||event.clientX>bounds.right||event.clientY<bounds.top||event.clientY>bounds.bottom)onClose();
     }}>
     <div className="admin-modal-content">
-      <div className="admin-modal-toolbar"><button type="button" className="btn" disabled={busy} onClick={onClose} autoFocus>Close</button></div>
       {children}
+      <div className="admin-modal-footer"><button type="button" className="btn" disabled={busy} onClick={onClose}>Close</button></div>
     </div>
   </dialog>;
 }
