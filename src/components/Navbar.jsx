@@ -4,6 +4,7 @@ import { handleSectionNavigation } from "../sectionNavigation";
 
 export default function Navbar({ homePage = "/", adminNavigation }) {
   const path=window.location.pathname.replace(/\/$/,'');
+  const customerPage=['/profile','/booking','/my-bookings','/bookings.html'].includes(path);
   const [isOpen, setIsOpen] = useState(false);
   const [user,setUser]=useState(api.currentUser());
   const [signingOut,setSigningOut]=useState(false);
@@ -22,7 +23,7 @@ export default function Navbar({ homePage = "/", adminNavigation }) {
         onClick={() => setIsOpen(false)} onKeyDown={(event) => { if (event.key === "Escape") setIsOpen(false); }}>
         {adminNavigation?<>
           {adminNavigation.authorized&&<>
-            {['calendar','packages','customers'].map(value=><a key={value} href={`/admin.html#${value}`} aria-current={adminNavigation.tab===value?'page':undefined} onClick={event=>{event.preventDefault();adminNavigation.onSelect(value);}}>{value[0].toUpperCase()+value.slice(1)}</a>)}
+            {['calendar','packages','customers'].map(value=><a key={value} href={`/admin.html#${value}`} aria-current={adminNavigation.tab===value?'page':undefined} onClick={event=>{event.preventDefault();adminNavigation.onSelect(value);}}><span>{value[0].toUpperCase()+value.slice(1)}</span>{value==='packages'&&<>{adminNavigation.counts?.packages>0&&<span className="admin-nav-badge badge-packages" aria-label={`${adminNavigation.counts.packages} new package requests`}>{adminNavigation.counts.packages}</span>}</>}{value==='customers'&&adminNavigation.counts?.customers>0&&<span className="admin-nav-badge badge-customers" aria-label={`${adminNavigation.counts.customers} new customers`}>{adminNavigation.counts.customers}</span>}</a>)}
             <button type="button" className="nav-action" disabled={adminNavigation.busy} onClick={adminNavigation.onSignOut}>Sign out</button>
           </>}
         </>:user?<>
@@ -33,8 +34,8 @@ export default function Navbar({ homePage = "/", adminNavigation }) {
         </>:<>
         <a href={`${homePage}#top`}>Home</a><a href={`${homePage}#about`}>About</a><a href={`${homePage}#services`}>Services</a>
         <a href={`${homePage}#pricing`}>Pricing</a>
-        <a href="https://www.instagram.com/anna_rafailidou/" rel="noopener noreferrer" target="_blank">Get in Touch</a>
-        <a href="/profile">Sign in</a>
+        {!customerPage&&<a href="https://www.instagram.com/anna_rafailidou/" rel="noopener noreferrer" target="_blank">Get in Touch</a>}
+        {customerPage&&<a href="/profile">Sign in</a>}
         </>}
       </nav>
     </header>

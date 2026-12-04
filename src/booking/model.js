@@ -118,7 +118,7 @@ export function saveAdminDemo(state, values, now=Date.now()) {
     state.guest_customers ||= [];
     const guest=state.guest_customers.find(c=>c.id===guestId);
     if(guest)Object.assign(guest,{name:values.name.trim(),email:values.email?.trim()||null});
-    else state.guest_customers.push({id:guestId,name:values.name.trim(),email:values.email?.trim()||null});
+    else state.guest_customers.push({id:guestId,name:values.name.trim(),email:values.email?.trim()||null,created_at:new Date(now).toISOString()});
   }
   if(refund)oldPkg.remaining++;
   if(pkg)pkg.remaining--;

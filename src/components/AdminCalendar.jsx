@@ -1,8 +1,11 @@
 import { useEffect, useState } from 'react';
 import AdminModal from './AdminModal';
 import Navbar from './Navbar';
+import { adminPackageStatus, adminPackageMatchesTab } from '../booking/adminPackageStatus';
+import { adminTimestamp, newestFirst, sessionRequestedAt } from '../booking/adminDates';
 import { pendingPackagesForSlot } from '../booking/customerProfile';
 import AdminCustomers from './AdminCustomers';
+import { adminNotificationItems, adminNotificationCounts } from '../booking/adminNotifications';
 import * as api from '../booking/api';
 import { FORMATS, productLabel, money, dayKey, prettyDate, timeLabel, monday, addDays, holdsSlot, adminCustomerLimit, adminWeekCells } from '../booking/model';
 import './BookingCalendar.css';
@@ -16,8 +19,13 @@ export default function AdminCalendar(){
   const [data,setData]=useState(EMPTY),[authorized,setAuthorized]=useState(false),[loading,setLoading]=useState(false);
   const [busy,setBusy]=useState(false),[error,setError]=useState(''),[message,setMessage]=useState('');
   const [tab,setTab]=useState(()=>['calendar','packages','customers'].includes(window.location.hash.slice(1))?window.location.hash.slice(1):'calendar');
+  const [packageTab,setPackageTab]=useState('all');
   const [week,setWeek]=useState(monday()),[details,setDetails]=useState('');
   const [editing,setEditing]=useState(null),[slotEdit,setSlotEdit]=useState(null),[action,setAction]=useState(null);
+  const notificationItems=adminNotificationItems(data);
+  const notificationCounts=adminNotificationCounts(notificationItems);
+  const allPackages=[...data.packages.map(p=>({...p,isGuest:false})),...(data.guest_package_requests||[]).map(p=>({...p,isGuest:true}))].sort(newestFirst);
+  const visiblePackages=allPackages.filter(p=>adminPackageMatchesTab(p,data,packageTab));
   const product=id=>data.products.find(p=>p.id===id);
   const slot=id=>data.slots.find(s=>s.id===id);
   const name=b=>b.guest_customer_id?data.guest_customers.find(c=>c.id===b.guest_customer_id)?.name||'Customer':data.profiles.find(p=>p.id===b.customer_id)?.name||data.profiles.find(p=>p.id===b.customer_id)?.email||'Customer';
@@ -60,7 +68,7 @@ export default function AdminCalendar(){
   function navigate(value){closeModal();setTab(value);window.history.replaceState(null,'',`#${value}`);}
   function signOut(){run(async()=>{try{if(api.isLive)await api.signOut();}finally{closeModal();setAuthorized(false);setData(EMPTY);setUser(null);setPreview(false);setTab('calendar');if(api.isLive)window.location.replace('/');}});}
   return <>
-    <Navbar adminNavigation={{authorized,tab,busy,onSelect:navigate,onSignOut:signOut}}/>
+    <Navbar adminNavigation={{authorized,tab,busy,counts:notificationCounts,onSelect:navigate,onSignOut:signOut}}/>
     <main className="booking-page admin-page"><div className="booking-inner"><div className="booking-calendar calendar-app admin-app">
     <div className="admin-topbar"><h1 className="eyebrow admin-heading">Administration</h1></div>
     {!api.isLive&&<div className="mode-note">LOCAL PREVIEW · Real password protection requires connecting Supabase. This preview uses only this browser’s sample data.</div>}
@@ -71,7 +79,7 @@ export default function AdminCalendar(){
     {loading&&!authorized&&<p role="status">Checking admin access…</p>}
     {authorized&&<>
       <div id="admin-panel-calendar" role="region" aria-label="Calendar" hidden={tab!=='calendar'}>
-      <div className="admin-stats"><span><strong>{data.bookings.filter(b=>b.status==='pending').length+data.packages.filter(p=>p.status==='pending').reduce((total,p)=>total+(p.preferred_slot_ids?.length||0),0)}</strong> Awaiting confirmation</span><span><strong>{data.bookings.filter(b=>b.status==='confirmed'&&Date.parse(slot(b.slot_id)?.starts_at)>Date.now()).length}</strong> Upcoming confirmed</span><span><strong>{data.guest_customers.length}</strong> Saved customer records</span></div>
+      <div className="admin-stats admin-notification-stats"><span className="stat-packages"><strong>{notificationCounts.packages}</strong> New package requests to activate</span><span className="stat-sessions"><strong>{notificationCounts.sessions}</strong> New session requests to confirm</span><span className="stat-customers"><strong>{notificationCounts.customers}</strong> New customers to accept</span></div>
       <section className="panel"><div className="calendar-toolbar"><div><h2>Weekly calendar</h2><p className="foot">09:00–20:00 start times · Switzerland local time · Green = available, amber = partially booked group, orange = pending, red = fully booked, grey = not available or past. Open a slot for customer names.</p></div></div>
         <p className="foot">Group classes: Monday 12:00 &amp; 18:00 · Wednesday 12:00 · Friday 12:00 &amp; 17:00. Each group slot has six places.</p>
         <div className="calendar-legend admin-calendar-legend" aria-label="Calendar colours"><span><i className="legend-available"/>Green · Available</span><span><i className="legend-partial"/>Amber · Group places available</span><span><i className="legend-pending"/>Orange · Pending</span><span><i className="legend-booked"/>Red · Booked</span><span><i className="legend-unavailable"/>Gray · Unavailable / past</span></div>
@@ -113,33 +121,28 @@ export default function AdminCalendar(){
       </div>
       <div id="admin-panel-packages" role="region" aria-label="Packages" hidden={tab!=='packages'}>
       <section className="panel my-bookings admin-packages"><h2>Packages</h2><p className="foot">Review each customer’s package and requested dates before activation.</p>
-        {data.packages.filter(p=>p.status==='pending'||p.status==='active').map(p=>{
-          const item=product(p.product_id),pending=p.status==='pending';
-          const packageBookings=data.bookings.filter(b=>b.package_id===p.id);
-          const dateIds=[...new Set([...(p.preferred_slot_ids||[]),...packageBookings.map(b=>b.slot_id)])].sort((a,b)=>(Date.parse(slot(a)?.starts_at)||0)-(Date.parse(slot(b)?.starts_at)||0));
-          return <article className="pending-package-booking" key={p.id}>
-          <div className="pending-package-heading"><h3>{FORMATS.find(f=>f.id===item?.kind)?.label} · {item?productLabel(item):'Package request'}</h3><span className={pending?'pending-request-badge':'booking-status'}>{pending?'Awaiting activation':'Active'}</span>{pending&&<button className="btn package-line-action" disabled={busy} onClick={()=>run(async()=>{await api.activatePackageForReview(p.id);await refresh();setMessage('Package activated. Confirm the requested dates individually.');})}>Activate package</button>}</div>
-          <p className="package-customer"><strong>{name({customer_id:p.customer_id})}</strong>{item?` · ${money(item.price)}`:''}</p>
-          {dateIds.length?<ul className="request-dates">{dateIds.map(id=>{
-            const s=slot(id),booking=packageBookings.find(b=>b.slot_id===id&&holdsSlot(b.status))||packageBookings.find(b=>b.slot_id===id);
-            const awaiting=pending||booking?.status==='pending';
-            return <li key={id}><span>{s?`${prettyDate(s.starts_at)} · ${timeLabel(s.starts_at)}`:'Date unavailable'}</span><span className={awaiting?'pending-request-badge':'booking-status'}>{awaiting?'Awaiting confirmation':booking?.status==='confirmed'?'Confirmed':booking?.status==='cancelled'?'Cancelled':'Not booked'}</span>{awaiting&&<button className="btn" disabled={busy||pending||!booking} title={pending?'Activate the package first':undefined} onClick={()=>run(async()=>{await api.adminConfirmBooking(booking.id);await refresh();setMessage('Date confirmed.');})}>Confirm date</button>}</li>;
-          })}</ul>:<p className="status-note">No dates selected yet. The customer can choose dates after activation.</p>}
-          {pending&&<p className="foot">Activate the package first, then confirm each requested date.</p>}
-        </article>;})}
-        {(data.guest_package_requests||[]).map(p=>{
-          const item=product(p.product_id),pending=p.status==='pending',bookings=data.bookings.filter(b=>b.guest_package_request_id===p.id);
-          const dates=[...new Set([...(p.preferred_slot_ids||[]),...bookings.map(b=>b.slot_id)])];
-          return <article className="pending-package-booking" key={`guest-${p.id}`}><div className="pending-package-heading"><h3>{item?`${FORMATS.find(f=>f.id===item.kind)?.label} · ${productLabel(item)}`:'Guest package request'}</h3><span className={pending?'pending-request-badge':'booking-status'}>Guest · {pending?'Awaiting activation':p.status==='active'?'Active':'Cancelled'}</span>{pending&&<button className="btn" disabled={busy} onClick={()=>run(async()=>{await api.activateGuestPackage(p.id);await refresh();setMessage('Guest package activated. Confirm the dates individually.');})}>Activate package</button>}</div>
-          <p className="package-customer"><strong>{p.name}</strong> · <a href={`mailto:${p.email}`}>{p.email}</a></p>
-          {dates.length?<ul className="request-dates">{dates.map(id=>{const s=slot(id),b=bookings.find(b=>b.slot_id===id&&holdsSlot(b.status))||bookings.find(b=>b.slot_id===id);const awaiting=pending||b?.status==='pending';return <li key={id}><span>{s?`${prettyDate(s.starts_at)} · ${timeLabel(s.starts_at)}`:'Date unavailable'}</span><span className={awaiting?'pending-request-badge':'booking-status'}>{awaiting?'Awaiting confirmation':b?.status==='confirmed'?'Confirmed':b?.status==='cancelled'?'Cancelled':'Not booked'}</span>{awaiting&&<button className="btn" disabled={busy||pending||!b} title={pending?'Activate the package first':undefined} onClick={()=>run(async()=>{await api.adminConfirmBooking(b.id);await refresh();setMessage('Guest date confirmed.');})}>Confirm date</button>}</li>;})}</ul>:<p className="status-note">No dates selected.</p>}
-          {pending&&<p className="foot">Activate the guest package first, then confirm each date. No customer account is required.</p>}</article>;
+        <div className="package-tabs" role="tablist" aria-label="Package status">{['all','pending','active','inactive'].map((value,index,values)=><button type="button" key={value} role="tab" id={`package-tab-${value}`} aria-selected={packageTab===value} aria-controls="package-status-panel" tabIndex={packageTab===value?0:-1} onClick={()=>setPackageTab(value)} onKeyDown={event=>{if(['ArrowLeft','ArrowRight','Home','End'].includes(event.key)){event.preventDefault();const next=event.key==='Home'?values[0]:event.key==='End'?values[values.length-1]:values[(index+(event.key==='ArrowRight'?1:values.length-1))%values.length];setPackageTab(next);document.getElementById(`package-tab-${next}`)?.focus();}}}>{value[0].toUpperCase()+value.slice(1)} <span>{allPackages.filter(p=>adminPackageMatchesTab(p,data,value)).length}</span></button>)}</div>
+        <div id="package-status-panel" role="tabpanel" aria-labelledby={`package-tab-${packageTab}`}>
+        {visiblePackages.map(p=>{
+          const item=product(p.product_id),pending=p.status==='pending'&&!p.requests_cancelled_at;
+          const customer=p.isGuest?data.guest_customers.find(c=>c.id===p.guest_customer_id):data.profiles.find(c=>c.id===p.customer_id);
+          const packageBookings=data.bookings.filter(b=>p.isGuest?b.guest_package_request_id===p.id:b.package_id===p.id);
+          const bookingFor=id=>packageBookings.find(b=>b.slot_id===id&&holdsSlot(b.status))||packageBookings.find(b=>b.slot_id===id);
+          const dates=[...new Set([...(p.preferred_slot_ids||[]),...packageBookings.map(b=>b.slot_id)])].sort((a,b)=>(Date.parse(sessionRequestedAt(p,b,bookingFor(b)))||0)-(Date.parse(sessionRequestedAt(p,a,bookingFor(a)))||0));
+          return <article className="pending-package-booking" key={`${p.isGuest?'guest':'account'}-${p.id}`}>
+            <div className="pending-package-heading"><h3>{item?`${FORMATS.find(f=>f.id===item.kind)?.label} · ${productLabel(item)}`:'Package request'}</h3><span className={pending?'pending-request-badge':p.status==='cancelled'||p.requests_cancelled_at?'booking-status cancelled-package':'booking-status'}>{p.isGuest?'Guest · ':''}{pending?'Awaiting activation':p.requests_cancelled_at?'Request cancelled':adminPackageStatus(p,data)==='inactive'?'Inactive':'Active'}</span>{pending&&<button className="btn" disabled={busy} onClick={()=>run(async()=>{if(p.isGuest)await api.activateGuestPackage(p.id);else await api.activatePackageForReview(p.id);await refresh();setMessage('Package activated. Confirm dates individually.');})}>Activate package</button>}</div>
+            <p className="package-customer"><strong>{p.isGuest?p.name:name({customer_id:p.customer_id})}</strong>{p.isGuest?<> · <a href={`mailto:${p.email}`}>{p.email}</a></>:item?` · ${money(item.price)}`:''}</p>
+            <p className="foot request-timestamps">Package requested: {adminTimestamp(p.created_at)}<br/>{p.isGuest?'Customer added':'Account created'}: {adminTimestamp(customer?.created_at)}{p.isGuest&&<><br/>Guest request received: {adminTimestamp(p.created_at)}</>}</p>
+            {dates.length?<ul className="request-dates">{dates.map(id=>{const s=slot(id),b=bookingFor(id),awaiting=pending||b?.status==='pending';return <li key={id}><span>{s?adminTimestamp(s.starts_at):'Date unavailable'}<small className="session-requested-at">Session requested: {adminTimestamp(sessionRequestedAt(p,id,b))}</small></span><span className={awaiting?'pending-request-badge':'booking-status'}>{awaiting?'Awaiting confirmation':b?.status==='confirmed'?'Confirmed':b?.status==='cancelled'||p.requests_cancelled_at||p.status==='cancelled'?'Cancelled':'Not booked'}</span>{awaiting&&<button className="btn" disabled={busy||pending||!b} title={pending?'Activate the package first':undefined} onClick={()=>run(async()=>{await api.adminConfirmBooking(b.id);await refresh();setMessage('Date confirmed.');})}>Confirm date</button>}</li>;})}</ul>:<p className="status-note">No dates selected yet.</p>}
+            {pending&&<p className="foot">Activate the package first, then confirm each requested date.</p>}
+          </article>;
         })}
-        {!data.packages.length&&!data.guest_package_requests?.length&&<p className="status-note empty-bookings">No packages yet.</p>}
+        {!visiblePackages.length&&<p className="status-note empty-bookings">{packageTab==='all'?'No packages yet.':`No ${packageTab} packages.`}</p>}
+        </div>
       </section>
       </div>
       <div id="admin-panel-customers" role="region" aria-label="Customers" hidden={tab!=='customers'}>
-        <AdminCustomers data={data} busy={busy} onActivateGuest={id=>run(async()=>{await api.activateGuestPackage(id);await refresh();setMessage('Guest package activated.');})} onConfirmDate={id=>run(async()=>{await api.adminConfirmBooking(id);await refresh();setMessage('Date confirmed.');})}/>
+        <AdminCustomers data={data} busy={busy} onDeleteCustomer={async(type,id)=>{setBusy(true);setError('');try{await api.removeCustomer(type,id);await refresh();setMessage('Customer removed from directory.');}finally{setBusy(false);}}} onAcceptCustomer={(type,id)=>run(async()=>{await api.acceptCustomer(type,id);await refresh();setMessage('Customer accepted.');})} onActivateGuest={id=>run(async()=>{await api.activateGuestPackage(id);await refresh();setMessage('Guest package activated.');})} onConfirmDate={id=>run(async()=>{await api.adminConfirmBooking(id);await refresh();setMessage('Date confirmed.');})}/>
       </div>
     </>}
   </div></div></main></>;

@@ -2,7 +2,7 @@ import { FORMATS, productLabel } from '../booking/model';
 import { customerPackageProgress } from '../booking/customerProfile';
 
 export default function CustomerProfile({packages, products, bookings, slots}) {
-  const active = packages.filter(p => {const progress=customerPackageProgress(p,bookings,slots);return p.status==='pending'||p.status==='active'&&!progress.expired&&(progress.unscheduled>0||progress.scheduled>0);});
+  const active = packages.filter(p => {const progress=customerPackageProgress(p,bookings,slots);return p.status==='pending'&&!p.requests_cancelled_at||p.status==='active'&&!progress.expired&&(progress.unscheduled>0||progress.scheduled>0);});
   const expiry = value => new Intl.DateTimeFormat('en-GB', {timeZone:'Europe/Zurich',day:'numeric',month:'short',year:'numeric'}).format(new Date(value));
   return <section id="profile" className="panel customer-profile" aria-labelledby="my-profile">
     <div className="my-packages-heading"><h2 id="my-profile">My packages</h2></div>

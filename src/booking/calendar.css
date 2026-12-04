@@ -123,11 +123,11 @@
 :is(.customer-app,.admin-app) .pending-package-booking{border-top:1px solid #e5e2da;padding:20px 0}
 :is(.customer-app,.admin-app) .pending-package-heading{display:flex;align-items:center;justify-content:flex-start;gap:12px;flex-wrap:wrap}
 :is(.customer-app,.admin-app) .pending-package-heading h3{font-size:16px;margin:0}
-:is(.customer-app,.admin-app) .pending-request-badge{background:#fff0db;border:1px solid #e8ca9e;color:#805218;border-radius:16px;padding:4px 9px;font-size:12px}
+:is(.customer-app,.admin-app) .pending-request-badge{background:#fff1df;border:1px solid #e8cba6;color:#95622c;border-radius:16px;padding:4px 9px;font-size:12px}
 :is(.customer-app,.admin-app) .my-bookings .empty-bookings{font-size:16px;line-height:1.7}
 .customer-app .my-bookings .empty-bookings a{font-size:17px}
 
-.customer-app .profile-status.awaiting-badge{background:#fff0db;color:#805218;border:1px solid #e8ca9e}
+.customer-app .profile-status.awaiting-badge{background:#fff1df;color:#95622c;border:1px solid #e8cba6}
 .customer-app .date-slot.customer-slot-full,.customer-app .date-slot.customer-slot-full:disabled{background:#f5e4e0;border-color:#e4bbb2;color:#843f34;opacity:1}
 .customer-app .calendar-legend .legend-full{background:#f5dfdc;border-color:#cf958c}
 .customer-app .calendar-booking-detail{margin-top:20px;padding:18px;border:1px solid #e8ca9e;border-radius:12px;background:#fff8ee}

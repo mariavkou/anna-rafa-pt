@@ -34,11 +34,11 @@ export function packageForSlot(slot, packages, products, preferredId, now = Date
 }
 
 export function pendingPackageForSlot(slotId, packages, customerId) {
-  return packages.find(pkg => pkg.customer_id === customerId && pkg.status === 'pending' && pkg.preferred_slot_ids?.includes(slotId));
+  return packages.find(pkg => pkg.customer_id === customerId && pkg.status === 'pending' && !pkg.requests_cancelled_at && pkg.preferred_slot_ids?.includes(slotId));
 }
 
 export function pendingPackagesForSlot(slotId, packages) {
-  return packages.filter(pkg => pkg.status === 'pending' && pkg.preferred_slot_ids?.includes(slotId));
+  return packages.filter(pkg => pkg.status === 'pending' && !pkg.requests_cancelled_at && pkg.preferred_slot_ids?.includes(slotId));
 }
 
 export function eligibleCustomerPackages(slot,packages,products,customerId,now=Date.now()) {
@@ -47,6 +47,7 @@ export function eligibleCustomerPackages(slot,packages,products,customerId,now=D
     const product=products.find(p=>p.id===pkg.product_id);
     if(!product||!compatible(product,slot))return false;
     if(pkg.expires_at&&(Date.parse(pkg.expires_at)<=now||Date.parse(slot.starts_at)>=Date.parse(pkg.expires_at)))return false;
+    if(pkg.requests_cancelled_at)return false;
     if(pkg.status==='pending')return Math.min(pkg.remaining,product.sessions)>new Set(pkg.preferred_slot_ids||[]).size;
     return availableCredits(pkg,now);
   });

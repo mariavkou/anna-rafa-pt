@@ -255,3 +255,9 @@ header nav .nav-action:focus-visible{outline:2px solid currentColor;outline-offs
 
 header nav a[aria-current="page"]{color:var(--beige);font-weight:600;text-decoration:underline;text-decoration-thickness:2px;text-underline-offset:8px}
 .bookings-body header nav a[aria-current="page"]{color:#405137}
+
+header nav a:has(.admin-nav-badge){position:relative;display:inline-flex;align-items:center}
+header nav .admin-nav-badge{position:absolute;top:-11px;right:-13px;display:inline-flex;align-items:center;justify-content:center;min-width:16px;height:16px;padding:0 4px;border-radius:999px;font:600 9px/1 Arial,sans-serif;letter-spacing:0;text-decoration:none;color:#fff}
+header nav .badge-packages{background:#bd3b36}
+header nav .badge-sessions{background:#3471b7}
+header nav .badge-customers{background:#8356aa}

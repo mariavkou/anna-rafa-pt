@@ -1,3 +1,4 @@
+import { updatePreferredRequestDates } from './adminDates.js';
 import { rescheduleCustomerDemo } from './customerProfile.js';
 import { validatePreferredDates, validateGuestContact } from './packageRequests.js';
 import { PRODUCTS, createDemo, bookDemo, cancelDemo, expiryFor, holdsSlot, saveAdminDemo, deleteAdminDemo, seedAdminWeek } from './model.js';
@@ -59,7 +60,7 @@ export async function requestPackageWithDates(productId,slotIds){
   if(s.packages.some(pkg=>pkg.customer_id==='demo-customer'&&pkg.product_id===productId&&pkg.status==='active'&&pkg.remaining>0&&(!pkg.expires_at||Date.parse(pkg.expires_at)>Date.now())))throw new Error('You already have an active package of this type. Choose its remaining dates from your profile.');
   let pkg=s.packages.find(pkg=>pkg.customer_id==='demo-customer'&&pkg.product_id===productId&&pkg.status==='pending');
   if(!pkg){pkg={id:crypto.randomUUID(),customer_id:'demo-customer',product_id:productId,status:'pending',remaining:p.sessions,expires_at:null,created_at:new Date().toISOString()};s.packages.push(pkg);}
-  pkg.preferred_slot_ids=[...slotIds];persist();return pkg.id;
+  pkg.preferred_slot_requested_at=updatePreferredRequestDates(pkg,slotIds);pkg.preferred_slot_ids=[...slotIds];persist();return pkg.id;
 }
 export async function reserve(packageId,slotId){if(isLive)return rpc('reserve_slot',{p_package:packageId,p_slot:slotId});const result=bookDemo(demoState(),packageId,slotId);persist();return result.id;}
 export async function cancelBooking(id,admin){if(isLive)return rpc('cancel_booking',{p_booking:id});const s=demoState(),booking=s.bookings.find(b=>b.id===id),guest=s.guest_package_requests.find(p=>p.id===booking?.guest_package_request_id);const refunded=cancelDemo(s,id,admin);if(guest)guest.remaining++;persist();return refunded||Boolean(guest);}
@@ -153,7 +154,7 @@ export async function requestGuestPackage({token,name,email,productId,slotIds}){
   const s=demoState();
   if(s.guest_package_requests.some(r=>r.request_token===token))return;
   validatePreferredDates(s.products.find(p=>p.id===productId),slotIds,s.slots,s.bookings,'guest-request');
-  s.guest_package_requests.push({id:crypto.randomUUID(),request_token:token,...contact,product_id:productId,preferred_slot_ids:[...slotIds],status:'pending',created_at:new Date().toISOString()});persist();
+  s.guest_package_requests.push({id:crypto.randomUUID(),request_token:token,...contact,product_id:productId,preferred_slot_ids:[...slotIds],preferred_slot_requested_at:Object.fromEntries(slotIds.map(id=>[id,new Date().toISOString()])),status:'pending',created_at:new Date().toISOString()});persist();
 }
 
 export async function activateGuestPackage(id){
@@ -164,7 +165,7 @@ export async function activateGuestPackage(id){
   if(request.status!=='pending')throw new Error('This request is no longer pending.');
   try{
     const p=s.products.find(p=>p.id===request.product_id),guestId=crypto.randomUUID();
-    s.guest_customers.push({id:guestId,name:request.name,email:request.email});
+    s.guest_customers.push({id:guestId,name:request.name,email:request.email,created_at:new Date().toISOString()});
     Object.assign(request,{status:'active',guest_customer_id:guestId,remaining:p.sessions,expires_at:expiryFor(p)});
     for(const slotId of request.preferred_slot_ids||[]){
       const bookingId=saveAdminDemo(s,{slot_id:slotId,guest_customer_id:guestId,name:request.name,email:request.email,format:p.kind,status:'pending'});
@@ -173,4 +174,33 @@ export async function activateGuestPackage(id){
     }
     persist();
   }catch(error){demo=backup;throw error;}
+}
+
+export async function acceptCustomer(type,id){
+  if(isLive)return rpc('admin_accept_customer',{p_type:type,p_id:id});
+  const s=demoState(),list=type==='account'?s.profiles:type==='request'?s.guest_package_requests:type==='guest'?s.guest_customers:null;
+  const customer=list?.find(c=>c.id===id);
+  if(!customer||customer.role==='admin')throw new Error('Customer not found.');
+  customer.accepted_at ||= new Date().toISOString();
+  if(type==='request'){
+    const linked=s.guest_customers.find(c=>c.id===customer.guest_customer_id);if(linked)linked.accepted_at=customer.accepted_at;
+  }else if(type==='guest')for(const request of s.guest_package_requests.filter(p=>p.guest_customer_id===id))request.accepted_at=customer.accepted_at;
+  persist();
+}
+
+export async function removeCustomer(type,id){
+  if(isLive)return rpc('admin_remove_customer',{p_type:type,p_id:id});
+  const s=demoState(),list=type==='account'?s.profiles:type==='guest'?s.guest_customers:type==='request'?s.guest_package_requests:null;
+  const customer=list?.find(p=>p.id===id);
+  if(!customer||customer.role==='admin')throw new Error('Customer not found.');
+  const at=new Date().toISOString();customer.archived_at ||= at;
+  const guestId=type==='guest'?id:type==='request'?customer.guest_customer_id:null;
+  if(guestId){const guest=s.guest_customers.find(p=>p.id===guestId);if(guest)guest.archived_at ||= at;for(const request of s.guest_package_requests.filter(p=>p.guest_customer_id===guestId))request.archived_at ||= at;}
+  if(type==='account')for(const pkg of s.packages.filter(p=>p.customer_id===id&&p.status==='pending'))pkg.requests_cancelled_at ||= at;
+  else for(const request of s.guest_package_requests.filter(p=>p.status==='pending'&&(p.id===(type==='request'?id:null)||guestId&&p.guest_customer_id===guestId)))request.status='cancelled';
+  for(const booking of s.bookings.filter(b=>holdsSlot(b.status)&&(type==='account'?b.customer_id===id:guestId&&b.guest_customer_id===guestId)&&Date.parse(s.slots.find(slot=>slot.id===b.slot_id)?.starts_at)>Date.now())){
+    const guestPackage=s.guest_package_requests.find(p=>p.id===booking.guest_package_request_id);
+    cancelDemo(s,booking.id,true);if(guestPackage)guestPackage.remaining++;
+  }
+  persist();
 }

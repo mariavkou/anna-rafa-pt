@@ -420,3 +420,111 @@ test('guest activation creates pending dates, confirms separately and refunds ca
   assert.equal((await api.adminSnapshot()).guest_package_requests[0].remaining,9);
  }finally{globalThis.localStorage=previous;}
 });
+
+test('admin counts persist until packages activate, dates confirm and customers are accepted',async()=>{
+ const {adminNotificationItems,adminNotificationCounts}=await import('../src/booking/adminNotifications.js');
+ const data={packages:[{id:'p',status:'pending',preferred_slot_ids:['s','s']}],guest_package_requests:[{id:'g',status:'pending',preferred_slot_ids:['t']}],profiles:[{id:'admin',role:'admin'},{id:'customer',role:'customer'}],guest_customers:[],bookings:[]};
+ const counts=value=>adminNotificationCounts(adminNotificationItems(value));
+ assert.deepEqual(counts(data),{packages:2,sessions:2,customers:2});
+ assert.deepEqual(counts(data),{packages:2,sessions:2,customers:2});
+ const activated={...data,packages:[{...data.packages[0],status:'active'}],guest_package_requests:[{...data.guest_package_requests[0],status:'active',guest_customer_id:'guest'}],guest_customers:[{id:'guest'}],bookings:[{id:'b',package_id:'p',slot_id:'s',status:'pending'},{id:'gb',guest_package_request_id:'g',slot_id:'t',status:'pending'}]};
+ assert.deepEqual(counts(activated),{packages:0,sessions:2,customers:2});
+ const accepted={...activated,profiles:activated.profiles.map(p=>({...p,accepted_at:'2026-12-04'})),guest_package_requests:activated.guest_package_requests.map(p=>({...p,accepted_at:'2026-12-04'}))};
+ assert.deepEqual(counts(accepted),{packages:0,sessions:2,customers:0});
+ assert.deepEqual(counts({...accepted,bookings:accepted.bookings.map(b=>({...b,status:'confirmed'}))}),{packages:0,sessions:0,customers:0});
+});
+
+test('customer acceptance persists without changing package or session statuses',async()=>{
+ const previous=globalThis.localStorage,storage=new Map();globalThis.localStorage={getItem:k=>storage.get(k)||null,setItem:(k,v)=>storage.set(k,v)};
+ try{
+  const api=await import('../src/booking/api.js?acceptance-test');
+  await api.acceptCustomer('account','demo-customer');
+  let data=await api.adminSnapshot();assert.ok(data.profiles[0].accepted_at);
+  await api.requestGuestPackage({token:crypto.randomUUID(),name:'Guest',email:'guest@example.com',productId:'group-10',slotIds:[]});
+  data=await api.adminSnapshot();const id=data.guest_package_requests[0].id;
+  await api.acceptCustomer('request',id);data=await api.adminSnapshot();
+  assert.ok(data.guest_package_requests[0].accepted_at);assert.equal(data.guest_package_requests[0].status,'pending');
+  await api.activateGuestPackage(id);data=await api.adminSnapshot();
+  assert.ok(data.guest_package_requests[0].accepted_at);assert.equal(data.bookings.length,0);
+ }finally{globalThis.localStorage=previous;}
+});
+
+test('admin dates sort account and guest records together newest first with missing dates last',async()=>{
+ const {newestFirst,adminTimestamp,sessionRequestedAt,updatePreferredRequestDates}=await import('../src/booking/adminDates.js');
+ assert.deepEqual([{id:'old',created_at:'2026-12-01'},{id:'unknown'},{id:'guest',created_at:'2026-12-04'}].sort(newestFirst).map(p=>p.id),['guest','old','unknown']);
+ assert.equal(adminTimestamp(undefined),'Not recorded');
+ const pkg={preferred_slot_ids:['legacy','known'],preferred_slot_requested_at:{known:'2026-12-01T10:00Z'}};
+ assert.equal(sessionRequestedAt(pkg,'legacy',{created_at:'2026-12-03T10:00Z'}),null);
+ assert.equal(sessionRequestedAt(pkg,'known',{created_at:'2026-12-03T10:00Z'}),'2026-12-01T10:00Z');
+ assert.deepEqual(updatePreferredRequestDates(pkg,['legacy','known','new'],'2026-12-04T10:00Z'),{known:'2026-12-01T10:00Z',new:'2026-12-04T10:00Z'});
+});
+
+test('customer Pending chip covers acceptance, package activation and session confirmation',async()=>{
+ const {customerHasPendingApproval}=await import('../src/booking/adminNotifications.js');
+ const customer={id:'c',accepted_at:'2026-12-04'},data={packages:[],bookings:[],guest_package_requests:[]};
+ assert.equal(customerHasPendingApproval(customer,data),false);
+ assert.equal(customerHasPendingApproval({...customer,accepted_at:null},data),true);
+ assert.equal(customerHasPendingApproval(customer,{...data,packages:[{customer_id:'c',status:'pending'}]}),true);
+ assert.equal(customerHasPendingApproval(customer,{...data,bookings:[{customer_id:'c',status:'pending'}]}),true);
+ assert.equal(customerHasPendingApproval(customer,{...data,bookings:[{customer_id:'other',status:'pending'}]}),false);
+ assert.equal(customerHasPendingApproval({...customer,guest:true,requestId:'r'},{...data,guest_package_requests:[{id:'r',status:'pending'}]}),true);
+});
+
+test('removing customers preserves history and removes them from acceptance counts',async()=>{
+ const previous=globalThis.localStorage,storage=new Map();globalThis.localStorage={getItem:k=>storage.get(k)||null,setItem:(k,v)=>storage.set(k,v)};
+ try{
+  const api=await import('../src/booking/api.js?remove-customer-test');
+  const pkg=await api.selectPackage('online-5'),before=await api.adminSnapshot();
+  await api.removeCustomer('account','demo-customer');await api.removeCustomer('account','demo-customer');
+  const after=await api.adminSnapshot();assert.ok(after.profiles.find(p=>p.id==='demo-customer').archived_at);assert.equal(after.packages.find(p=>p.id===pkg).remaining,5);assert.equal(after.profiles.length,before.profiles.length);
+  const {adminNotificationItems}=await import('../src/booking/adminNotifications.js');assert.equal(adminNotificationItems(after).customers.length,0);
+ }finally{globalThis.localStorage=previous;}
+});
+
+test('customer removal releases future guest places without affecting other group customers',async()=>{
+ const previous=globalThis.localStorage,storage=new Map();globalThis.localStorage={getItem:k=>storage.get(k)||null,setItem:(k,v)=>storage.set(k,v)};
+ try{
+  const api=await import('../src/booking/api.js?release-removed-test');
+  const state=await api.snapshot(),slot=state.slots.find(s=>s.kind==='group'&&Date.parse(s.starts_at)>Date.now()+86400000);
+  await api.requestGuestPackage({token:crypto.randomUUID(),name:'Removed Guest',email:'removed@example.com',productId:'group-10',slotIds:[slot.id]});
+  const id=(await api.adminSnapshot()).guest_package_requests[0].id;await api.activateGuestPackage(id);
+  const otherId=await api.adminSaveBooking({slot_id:slot.id,format:'group',status:'confirmed',name:'Other participant'});
+  await api.removeCustomer('request',id);await api.removeCustomer('request',id);
+  const after=await api.adminSnapshot();assert.equal(after.bookings.find(b=>b.id===otherId).status,'confirmed');assert.equal(after.bookings.find(b=>b.guest_package_request_id===id).status,'cancelled');assert.equal(after.guest_package_requests[0].remaining,10);assert.equal(after.guest_package_requests[0].name,'Removed Guest');
+ }finally{globalThis.localStorage=previous;}
+});
+
+test('removing a customer clears pending date proposals but preserves package request history',async()=>{
+ const previous=globalThis.localStorage,storage=new Map();globalThis.localStorage={getItem:k=>storage.get(k)||null,setItem:(k,v)=>storage.set(k,v)};
+ try{
+  const api=await import('../src/booking/api.js?remove-pending-dates-test');
+  const data=await api.snapshot(),slot=data.slots.find(s=>s.kind==='personal'&&Date.parse(s.starts_at)>Date.now()+86400000);
+  const id=await api.requestPackageWithDates('online-5',[slot.id]);await api.removeCustomer('account','demo-customer');
+  const after=await api.adminSnapshot(),pkg=after.packages.find(p=>p.id===id);
+  assert.ok(pkg.requests_cancelled_at);assert.deepEqual(pkg.preferred_slot_ids,[slot.id]);
+  const {pendingPackagesForSlot}=await import('../src/booking/customerProfile.js');assert.equal(pendingPackagesForSlot(slot.id,after.packages).length,0);
+ }finally{globalThis.localStorage=previous;}
+});
+
+test('admin package sections distinguish pending, active, completed, expired and removed customers',async()=>{
+ const {adminPackageStatus}=await import('../src/booking/adminPackageStatus.js');
+ const pkg={id:'p',customer_id:'c',status:'active',remaining:2};
+ const data={profiles:[{id:'c'}],slots:[{id:'s',ends_at:new Date(now+86400000).toISOString()}],bookings:[]};
+ assert.equal(adminPackageStatus({...pkg,status:'pending'},data,now),'pending');
+ assert.equal(adminPackageStatus(pkg,data,now),'active');
+ assert.equal(adminPackageStatus({...pkg,remaining:0},data,now),'inactive');
+ assert.equal(adminPackageStatus({...pkg,remaining:0},{...data,bookings:[{package_id:'p',slot_id:'s',status:'confirmed'}]},now),'active');
+ assert.equal(adminPackageStatus({...pkg,expires_at:new Date(now-1).toISOString()},data,now),'inactive');
+ assert.equal(adminPackageStatus({...pkg,status:'pending',requests_cancelled_at:'2026-12-04'},data,now),'inactive');
+ assert.equal(adminPackageStatus(pkg,{...data,profiles:[{id:'c',archived_at:'2026-12-04'}]},now),'inactive');
+ assert.equal(adminPackageStatus({...pkg,isGuest:true,status:'cancelled'},data,now),'inactive');
+});
+
+test('active packages with pending dates also appear in the Pending tab',async()=>{
+ const {adminPackageMatchesTab}=await import('../src/booking/adminPackageStatus.js');
+ const pkg={id:'p',status:'active',remaining:2},data={bookings:[{package_id:'p',status:'pending'}]};
+ assert.equal(adminPackageMatchesTab(pkg,data,'pending'),true);
+ assert.equal(adminPackageMatchesTab(pkg,data,'active'),true);
+ assert.equal(adminPackageMatchesTab(pkg,{bookings:[{package_id:'p',status:'confirmed'}]},'pending'),false);
+ assert.equal(adminPackageMatchesTab({...pkg,isGuest:true},{bookings:[{guest_package_request_id:'p',status:'pending'}]},'pending'),true);
+});

@@ -7,9 +7,9 @@ export function packageSummary(pkg, bookings, slots, now = Date.now()) {
     .sort((a, b) => (Date.parse(a.slot?.starts_at) || 0) - (Date.parse(b.slot?.starts_at) || 0));
   const upcoming = dates.filter(booking => holdsSlot(booking.status) && Date.parse(booking.slot?.starts_at) > now);
   const expired = Boolean(pkg.expires_at && Date.parse(pkg.expires_at) <= now);
-  const pending = pkg.status === 'pending';
+  const pending = pkg.status === 'pending'&&!pkg.requests_cancelled_at;
   const current = !pending && (upcoming.length > 0 || (pkg.status === 'active' && !expired && pkg.remaining > 0));
   return { dates, upcoming, expired, pending, current,
-    label: pending ? 'Awaiting activation' : expired ? 'Expired' : pkg.remaining === 0 ? (upcoming.length ? 'Fully scheduled' : 'Used up') : 'Active',
+    label: pkg.requests_cancelled_at?'Request cancelled':pending ? 'Awaiting activation' : expired ? 'Expired' : pkg.remaining === 0 ? (upcoming.length ? 'Fully scheduled' : 'Used up') : 'Active',
     available: pkg.status === 'active' && !expired ? pkg.remaining : 0 };
 }

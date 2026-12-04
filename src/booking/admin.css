@@ -135,3 +135,59 @@
 .admin-app .calendar-legend .legend-pending{background:#fff1df;border-color:#e8cba6}
 .admin-app .calendar-legend .legend-booked{background:#f5e4e0;border-color:#e4bbb2}
 .admin-app .calendar-legend .legend-unavailable{background:#f5f5f3;border-color:#e5e5e0}
+
+.admin-app .admin-notification-stats .stat-packages{background:#fbe9e6;border-color:#edc7c1}
+.admin-app .admin-notification-stats .stat-packages strong{color:#a94036}
+.admin-app .admin-notification-stats .stat-sessions{background:#e8f0fc;border-color:#c6d8f1}
+.admin-app .admin-notification-stats .stat-sessions strong{color:#2a5f9d}
+.admin-app .admin-notification-stats .stat-customers{background:#f0e9f8;border-color:#dac9eb}
+.admin-app .admin-notification-stats .stat-customers strong{color:#7950a1}
+
+.admin-app .customer-acceptance-heading{display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:12px;margin-bottom:12px}
+.admin-app .customer-acceptance-heading h2{margin:0}
+.admin-app .customer-acceptance-heading .booking-status{margin:0}
+
+.admin-app .session-requested-at{display:block;font-size:12px;color:#6d726a;margin-top:4px}
+.admin-app .request-timestamps{line-height:1.7}
+
+.admin-app .customer-choice-title{display:flex;align-items:center;flex-wrap:wrap;gap:8px}
+.admin-app .customer-choice-title .booking-status{margin:0;font-size:11px;padding:3px 8px}
+
+.admin-app .customer-choice{position:relative}
+.admin-app .customer-choice:has(.booking-status.pending){padding-right:88px}
+.admin-app .customer-choice-title .booking-status.pending{position:absolute;top:12px;right:12px;margin:0}
+
+.admin-app .customer-management-actions{display:flex;align-items:center;flex-wrap:wrap;gap:9px;margin-left:auto}
+.booking-page .admin-app .customer-management-actions .btn,
+.booking-page .admin-app .admin-modal .delete-customer{min-height:34px;padding:6px 12px;font-size:12px;font-weight:500}
+.admin-app .customer-management-actions .accept-customer{background:#e2eddf;border-color:#b9cfb0;color:#3e563c}
+.admin-app .delete-customer{background:#f7e4e1;border-color:#dfb8b1;color:#8b4840}
+.admin-app .customer-management-actions .accept-customer:hover{background:#d6e5d0}
+.admin-app .delete-customer:hover{background:#f1d5cf}
+
+.booking-page .admin-app .customer-management-actions .btn{display:inline-flex;align-items:center;justify-content:center;min-height:38px;padding:8px 15px;border:1px solid;border-radius:8px;font-size:13px;font-weight:600;cursor:pointer}
+.booking-page .admin-app .customer-management-actions .accept-customer{background:#e2eddf;border-color:#91b280;color:#31512a}
+.booking-page .admin-app .customer-management-actions .delete-customer{background:#f7e4e1;border-color:#d39c93;color:#913e34}
+.booking-page .admin-app .customer-management-actions .accept-customer:hover{background:#d4e5cd}
+.booking-page .admin-app .customer-management-actions .delete-customer:hover{background:#efcec7}
+
+.admin-app .admin-packages .pending-package-heading>.booking-status.cancelled-package{background:#f7e4e1;color:#a53f36;border-color:#dfb8b1}
+
+.admin-app .package-tabs{display:flex;flex-wrap:wrap;gap:18px;margin:24px 0}
+.admin-app .package-tabs button{border:0;border-bottom:2px solid transparent;background:transparent;color:#6d726a;padding:9px 2px;font:inherit;font-size:14px;cursor:pointer}
+.admin-app .package-tabs button[aria-selected=true]{color:#405137;border-bottom-color:#60734f;font-weight:600}
+.admin-app .package-tabs button span{font-size:12px;margin-left:5px;color:#6d726a}
+.admin-app .package-tabs button:focus:not(:focus-visible){outline:none}
+
+.admin-app .customer-directory-toolbar{align-items:flex-start;margin-top:0}
+.admin-app .customer-directory-toolbar .customer-search{margin:0 0 0 auto;width:230px;max-width:100%}
+.admin-app .customer-search input{min-height:34px;padding:7px 11px;font-size:13px}
+
+.admin-app .customer-directory-toolbar .customer-search{display:flex;align-items:center;gap:10px;width:auto;white-space:nowrap}
+.admin-app .customer-search input{width:200px;min-width:0}
+@media(max-width:540px){.admin-app .customer-search input{width:160px}}
+
+.admin-app .customer-list-panel{position:relative;min-height:300px;align-self:stretch}
+.admin-app .customer-list-panel .customer-list{position:absolute;inset:0;max-height:none;overflow:auto}
+.admin-app .customer-list-panel .customer-choice{flex-shrink:0}
+@media(max-width:700px){.admin-app .customer-list-panel{position:static;min-height:0}.admin-app .customer-list-panel .customer-list{position:static;max-height:240px}}
