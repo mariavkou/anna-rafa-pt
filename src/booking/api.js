@@ -19,7 +19,7 @@ async function request(path,method='GET',body,authenticated=true) {
   if(authenticated && session) headers.Authorization=`Bearer ${session.access_token}`;
   const response=await fetch(url+path,{method,headers,...(body?{body:JSON.stringify(body)}:{})});
   const data=await response.json().catch(()=>null);
-  if(!response.ok){const error=new Error(data?.message||data?.msg||data?.error_description||'The booking service could not complete this request.');error.code=data?.code;throw error;}
+  if(!response.ok){const error=new Error(data?.message||data?.msg||data?.error_description||'The booking service could not complete this request.');error.code=data?.code;error.status=response.status;throw error;}
   return data;
 }
 const rpc=(name,body)=>request(`/rest/v1/rpc/${name}`,'POST',body);
@@ -37,6 +37,12 @@ function demoState(){
 function persist(){try{localStorage.setItem(demoKey,JSON.stringify(demo));}catch{/* Usable for this session. */}}
 export async function snapshot(){
   if(!isLive){const s=structuredClone(demoState());s.slots.forEach(slot=>slot.reserved=s.bookings.filter(b=>b.slot_id===slot.id&&holdsSlot(b.status)).length);s.bookings=s.bookings.filter(b=>b.customer_id==='demo-customer');s.packages=s.packages.filter(p=>p.customer_id==='demo-customer');s.profiles=s.profiles.filter(p=>p.id==='demo-customer');delete s.guest_customers;delete s.guest_package_requests;return s;}
+  if(session){
+    try{await request('/auth/v1/user');}catch(error){
+      if([401,403,404].includes(error.status)){saveSession(null);window.location.replace('/profile');}
+      throw error;
+    }
+  }
   const [products,slots,packages,bookings,profiles]=await Promise.all([
     request('/rest/v1/products?select=*&order=kind,sessions'),rpc('calendar_slots',{}),
     session?request('/rest/v1/customer_packages?select=*&order=created_at.desc'):[],
@@ -194,6 +200,7 @@ export async function removeCustomer(type,id){
   const customer=list?.find(p=>p.id===id);
   if(!customer||customer.role==='admin')throw new Error('Customer not found.');
   const at=new Date().toISOString();customer.archived_at ||= at;
+  if(type==='account'){customer.auth_user_id=null;customer.login_deleted_at ||= at;}
   const guestId=type==='guest'?id:type==='request'?customer.guest_customer_id:null;
   if(guestId){const guest=s.guest_customers.find(p=>p.id===guestId);if(guest)guest.archived_at ||= at;for(const request of s.guest_package_requests.filter(p=>p.guest_customer_id===guestId))request.archived_at ||= at;}
   if(type==='account')for(const pkg of s.packages.filter(p=>p.customer_id===id&&p.status==='pending'))pkg.requests_cancelled_at ||= at;
