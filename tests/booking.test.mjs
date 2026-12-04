@@ -528,3 +528,40 @@ test('active packages with pending dates also appear in the Pending tab',async()
  assert.equal(adminPackageMatchesTab(pkg,{bookings:[{package_id:'p',status:'confirmed'}]},'pending'),false);
  assert.equal(adminPackageMatchesTab({...pkg,isGuest:true},{bookings:[{guest_package_request_id:'p',status:'pending'}]},'pending'),true);
 });
+
+test('submitted requests hold personal slots before activation and release when dates are removed',async()=>{
+ const previous=globalThis.localStorage,storage=new Map();globalThis.localStorage={getItem:k=>storage.get(k)||null,setItem:(k,v)=>storage.set(k,v)};
+ try{
+  const api=await import('../src/booking/api.js?pending-hold-test');
+  const initial=await api.snapshot(),slot=initial.slots.find(s=>s.kind==='personal'&&Date.parse(s.starts_at)>Date.now()+86400000);
+  const id=await api.requestPackageWithDates('online-5',[slot.id]);
+  assert.equal((await api.snapshot()).slots.find(s=>s.id===slot.id).reserved,1);
+  const guest={token:crypto.randomUUID(),name:'Other customer',email:'other@example.com',productId:'online-5',slotIds:[slot.id]};
+  await assert.rejects(()=>api.requestGuestPackage(guest),/fully booked/);
+  const active=await api.selectPackage('online-20');
+  await assert.rejects(()=>api.reserveDates(active,[slot.id]),/fully booked/);
+  await api.requestPackageWithDates('online-5',[slot.id]);
+  assert.equal((await api.snapshot()).slots.find(s=>s.id===slot.id).reserved,1);
+  await api.requestPackageWithDates('online-5',[]);
+  assert.equal((await api.snapshot()).slots.find(s=>s.id===slot.id).reserved,0);
+  await api.requestGuestPackage(guest);
+  const request=(await api.adminSnapshot()).guest_package_requests[0];await api.activateGuestPackage(request.id);
+  assert.equal((await api.snapshot()).slots.find(s=>s.id===slot.id).reserved,1);
+  assert.equal((await api.adminSnapshot()).packages.find(p=>p.id===id).status,'pending');
+ }finally{globalThis.localStorage=previous;}
+});
+
+test('six guest group requests hold all places and activation does not double-count capacity',async()=>{
+ const previous=globalThis.localStorage,storage=new Map();globalThis.localStorage={getItem:k=>storage.get(k)||null,setItem:(k,v)=>storage.set(k,v)};
+ try{
+  const api=await import('../src/booking/api.js?group-hold-test');
+  const data=await api.snapshot(),slot=data.slots.find(s=>s.kind==='group'&&Date.parse(s.starts_at)>Date.now()+86400000);
+  for(let i=0;i<6;i++)await api.requestGuestPackage({token:crypto.randomUUID(),name:`Guest ${i}`,email:`guest${i}@example.com`,productId:'group-10',slotIds:[slot.id]});
+  assert.equal((await api.snapshot()).slots.find(s=>s.id===slot.id).reserved,6);
+  await assert.rejects(()=>api.requestGuestPackage({token:crypto.randomUUID(),name:'Seventh',email:'seventh@example.com',productId:'group-10',slotIds:[slot.id]}),/fully booked/);
+  const id=(await api.adminSnapshot()).guest_package_requests[0].id;await api.activateGuestPackage(id);
+  assert.equal((await api.snapshot()).slots.find(s=>s.id===slot.id).reserved,6);
+  await api.removeCustomer('request',id);
+  assert.equal((await api.snapshot()).slots.find(s=>s.id===slot.id).reserved,5);
+ }finally{globalThis.localStorage=previous;}
+});

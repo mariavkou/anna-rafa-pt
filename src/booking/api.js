@@ -1,7 +1,7 @@
 import { updatePreferredRequestDates } from './adminDates.js';
 import { rescheduleCustomerDemo } from './customerProfile.js';
 import { validatePreferredDates, validateGuestContact } from './packageRequests.js';
-import { PRODUCTS, createDemo, bookDemo, cancelDemo, expiryFor, holdsSlot, saveAdminDemo, deleteAdminDemo, seedAdminWeek } from './model.js';
+import { PRODUCTS, createDemo, bookDemo, cancelDemo, expiryFor, holdsSlot, saveAdminDemo, deleteAdminDemo, seedAdminWeek, requestedSlotOccupancy } from './model.js';
 const env=import.meta.env || {};
 const url=env.VITE_SUPABASE_URL?.replace(/\/$/,''), key=env.VITE_SUPABASE_PUBLISHABLE_KEY;
 export const isLive=Boolean(url && key);
@@ -36,7 +36,7 @@ function demoState(){
 }
 function persist(){try{localStorage.setItem(demoKey,JSON.stringify(demo));}catch{/* Usable for this session. */}}
 export async function snapshot(){
-  if(!isLive){const s=structuredClone(demoState());s.slots.forEach(slot=>slot.reserved=s.bookings.filter(b=>b.slot_id===slot.id&&holdsSlot(b.status)).length);s.bookings=s.bookings.filter(b=>b.customer_id==='demo-customer');s.packages=s.packages.filter(p=>p.customer_id==='demo-customer');s.profiles=s.profiles.filter(p=>p.id==='demo-customer');delete s.guest_customers;delete s.guest_package_requests;return s;}
+  if(!isLive){const s=structuredClone(demoState());s.slots.forEach(slot=>slot.reserved=requestedSlotOccupancy(s,slot.id));s.bookings=s.bookings.filter(b=>b.customer_id==='demo-customer');s.packages=s.packages.filter(p=>p.customer_id==='demo-customer');s.profiles=s.profiles.filter(p=>p.id==='demo-customer');delete s.guest_customers;delete s.guest_package_requests;return s;}
   if(session){
     try{await request('/auth/v1/user');}catch(error){
       if([401,403,404].includes(error.status)){saveSession(null);window.location.replace('/profile');}
@@ -62,7 +62,8 @@ export async function selectPackage(productId){
 export async function requestPackageWithDates(productId,slotIds){
   if(isLive)return rpc('request_package_with_dates',{p_product:productId,p_slots:slotIds});
   const s=demoState(),p=s.products.find(p=>p.id===productId);
-  validatePreferredDates(p,slotIds,s.slots,s.bookings,'demo-customer');
+  const pending=s.packages.find(pkg=>pkg.customer_id==='demo-customer'&&pkg.product_id===productId&&pkg.status==='pending');
+  validatePreferredDates(p,slotIds,s.slots.map(slot=>({...slot,reserved:requestedSlotOccupancy(s,slot.id,{skipPackageId:pending?.id})})),s.bookings,'demo-customer');
   if(s.packages.some(pkg=>pkg.customer_id==='demo-customer'&&pkg.product_id===productId&&pkg.status==='active'&&pkg.remaining>0&&(!pkg.expires_at||Date.parse(pkg.expires_at)>Date.now())))throw new Error('You already have an active package of this type. Choose its remaining dates from your profile.');
   let pkg=s.packages.find(pkg=>pkg.customer_id==='demo-customer'&&pkg.product_id===productId&&pkg.status==='pending');
   if(!pkg){pkg={id:crypto.randomUUID(),customer_id:'demo-customer',product_id:productId,status:'pending',remaining:p.sessions,expires_at:null,created_at:new Date().toISOString()};s.packages.push(pkg);}
@@ -159,7 +160,7 @@ export async function requestGuestPackage({token,name,email,productId,slotIds}){
   if(isLive)return request('/rest/v1/rpc/request_guest_package','POST',{p_token:token,p_name:contact.name,p_email:contact.email,p_product:productId,p_slots:slotIds},false);
   const s=demoState();
   if(s.guest_package_requests.some(r=>r.request_token===token))return;
-  validatePreferredDates(s.products.find(p=>p.id===productId),slotIds,s.slots,s.bookings,'guest-request');
+  validatePreferredDates(s.products.find(p=>p.id===productId),slotIds,s.slots.map(slot=>({...slot,reserved:requestedSlotOccupancy(s,slot.id)})),s.bookings,'guest-request');
   s.guest_package_requests.push({id:crypto.randomUUID(),request_token:token,...contact,product_id:productId,preferred_slot_ids:[...slotIds],preferred_slot_requested_at:Object.fromEntries(slotIds.map(id=>[id,new Date().toISOString()])),status:'pending',created_at:new Date().toISOString()});persist();
 }
 

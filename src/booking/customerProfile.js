@@ -1,4 +1,4 @@
-import { holdsSlot, availableCredits, compatible, PRODUCTS } from './model.js';
+import { holdsSlot, availableCredits, compatible, PRODUCTS, requestedSlotOccupancy } from './model.js';
 
 export function customerPackageProgress(pkg, bookings, slots, now = Date.now()) {
   const byId = new Map(slots.map(s => [s.id, s]));
@@ -71,7 +71,7 @@ export function rescheduleCustomerDemo(state,bookingId,targetId,customerId='demo
   const pkg=state.packages.find(p=>p.id===booking.package_id),product=state.products.find(p=>p.id===pkg?.product_id);
   if(!pkg||pkg.status!=='active'||pkg.expires_at&&(Date.parse(pkg.expires_at)<=now||Date.parse(target?.starts_at)>=Date.parse(pkg.expires_at)))throw new Error('Choose a date within your active package validity.');
   if(!target||!target.is_open||Date.parse(target.starts_at)<=now||!compatible(product,target))throw new Error('Choose an available future date for the same training format.');
-  if(state.bookings.filter(b=>b.slot_id===targetId&&holdsSlot(b.status)).length>=target.capacity)throw new Error('This time is fully booked.');
+  if(requestedSlotOccupancy(state,targetId)>=target.capacity)throw new Error('This time is fully booked.');
   if(state.bookings.some(b=>b.slot_id===targetId&&b.customer_id===customerId&&holdsSlot(b.status)))throw new Error('You already have a booking on this date.');
   booking.slot_id=targetId;booking.status='pending';
 }

@@ -67,7 +67,7 @@ export function bookDemo(state, packageId, slotId, customerId='demo-customer', n
   if(pkg.expires_at && Date.parse(slot.starts_at)>=Date.parse(pkg.expires_at)) throw new Error('Choose a date before your package expires.');
   const active=state.bookings.filter(b=>holdsSlot(b.status));
   if(active.some(b=>b.slot_id===slotId && b.customer_id===customerId)) throw new Error('You already booked this class.');
-  if(active.filter(b=>b.slot_id===slotId).length>=slot.capacity) throw new Error('This time is now fully booked. Choose another.');
+  if(requestedSlotOccupancy(state,slotId)>=slot.capacity) throw new Error('This time is now fully booked. Choose another.');
   pkg.remaining--;
   const booking={id:crypto.randomUUID(),slot_id:slotId,package_id:pkg.id,customer_id:customerId,status:'pending',format:product.kind,credit_used:true,created_at:new Date(now).toISOString()};
   state.bookings.push(booking); return booking;
@@ -94,7 +94,7 @@ export function saveAdminDemo(state, values, now=Date.now()) {
   if(!['online','person','duo','group'].includes(values.format) || !['pending','confirmed'].includes(values.status)) throw new Error('Choose a valid format and status.');
   if((values.format==='group')!==(slot.kind==='group')) throw new Error('The slot does not match the training format.');
   const others=state.bookings.filter(b=>b.id!==old?.id && holdsSlot(b.status) && b.slot_id===slot.id);
-  if(others.length>=adminCustomerLimit(slot)) throw new Error('This slot is fully booked.');
+  if(others.length+requestedSlotHolds(state,slot.id)>=(requestedSlotHolds(state,slot.id)>0?slot.capacity:adminCustomerLimit(slot))) throw new Error('This slot is fully booked.');
   let guestId=values.guest_customer_id||null;
   if(values.customer_id) {
     if(!state.profiles.some(p=>p.id===values.customer_id && p.role!=='admin')) throw new Error('Choose a customer account.');
@@ -157,4 +157,13 @@ export function adminWeekCells(slots,week,now=Date.now()){
     result.push({id:`empty-${starts_at}`,starts_at,ends_at:new Date(start+3600000).toISOString(),kind:'personal',capacity:1,is_open:false,placeholder:true,past:start<=now});
   }
   return result.sort((a,b)=>Date.parse(a.starts_at)-Date.parse(b.starts_at));
+}
+
+export function requestedSlotHolds(state,slotId,{skipPackageId,skipGuestRequestId}={}) {
+  const account=(state.packages||[]).filter(p=>p.id!==skipPackageId&&p.status==='pending'&&!p.requests_cancelled_at&&!(state.profiles||[]).some(c=>c.id===p.customer_id&&c.archived_at)&&p.preferred_slot_ids?.includes(slotId)).length;
+  const guests=(state.guest_package_requests||[]).filter(p=>p.id!==skipGuestRequestId&&p.status==='pending'&&!p.archived_at&&p.preferred_slot_ids?.includes(slotId)).length;
+  return account+guests;
+}
+export function requestedSlotOccupancy(state,slotId,options={}) {
+  return (state.bookings||[]).filter(b=>b.id!==options.skipBookingId&&b.slot_id===slotId&&holdsSlot(b.status)).length+requestedSlotHolds(state,slotId,options);
 }

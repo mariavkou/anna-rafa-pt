@@ -65,7 +65,7 @@ export default function AdminCalendar(){
   }
   const selectedSlot=slot(details);
   const calendarCells=adminWeekCells(data.slots,week);
-  function navigate(value){closeModal();setTab(value);window.history.replaceState(null,'',`#${value}`);}
+  function navigate(value){closeModal();if(value==='packages')setPackageTab('all');setTab(value);window.history.replaceState(null,'',`#${value}`);}
   function signOut(){run(async()=>{try{if(api.isLive)await api.signOut();}finally{closeModal();setAuthorized(false);setData(EMPTY);setUser(null);setPreview(false);setTab('calendar');if(api.isLive)window.location.replace('/');}});}
   return <>
     <Navbar adminNavigation={{authorized,tab,busy,counts:notificationCounts,onSelect:navigate,onSignOut:signOut}}/>
