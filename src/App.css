@@ -267,6 +267,6 @@ header nav .badge-customers{background:#8356aa}
 .services .corrective-card .certification{color:var(--beige);margin:22px 0 16px;font-size:16px;line-height:1.5}
 .services .corrective-card .certification-issuer{font-size:14px;line-height:1.6;color:#a9a9a4;margin:0}
 .services .card hr{border:0;border-top:1px solid #46433d;margin:26px 0}
-.services .card hr+h3{margin-top:0}
+.services .card hr+h3{font:600 19px/1.4 Arial,Helvetica,sans-serif;color:#fff;margin:0 0 18px}
 .services .corrective-card h4{font:600 19px/1.4 Arial,Helvetica,sans-serif;color:#fff;margin:0 0 18px}
 .services .corrective-card h4+p{margin:0;color:#bdb9b4}
