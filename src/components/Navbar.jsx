@@ -13,7 +13,7 @@ export default function Navbar({ homePage = "/", adminNavigation }) {
   return (
     <header onClick={user?undefined:handleSectionNavigation}>
       <a className="brand" href={adminNavigation?"/admin.html#calendar":user?"/profile":`${homePage}#top`} onClick={(event) => {setIsOpen(false);if(adminNavigation?.onSelect){event.preventDefault();adminNavigation.onSelect('calendar');}}}>
-        ANNA RAFAILIDOU<small>PERSONAL TRAINING · CORRECTIVE EXERCISE NASM</small>
+        ANNA RAFAILIDOU<small>PERSONAL TRAINER - NASM CORRECTIVE EXERCISE SPECIALIST</small>
       </a>
       <button className="menu" type="button" aria-label={isOpen ? "Close navigation" : "Open navigation"}
         aria-controls="main-navigation" aria-expanded={isOpen} onClick={() => setIsOpen(!isOpen)}>

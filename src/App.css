@@ -261,3 +261,12 @@ header nav .admin-nav-badge{position:absolute;top:-11px;right:-13px;display:inli
 header nav .badge-packages{background:#bd3b36}
 header nav .badge-sessions{background:#3471b7}
 header nav .badge-customers{background:#8356aa}
+
+/* Corrective Exercise certification card. */
+.services .corrective-card{min-width:0}
+.services .corrective-card .certification{color:var(--beige);margin:22px 0 16px;font-size:16px;line-height:1.5}
+.services .corrective-card .certification-issuer{font-size:14px;line-height:1.6;color:#a9a9a4;margin:0}
+.services .card hr{border:0;border-top:1px solid #46433d;margin:26px 0}
+.services .card hr+h3{margin-top:0}
+.services .corrective-card h4{font:600 19px/1.4 Arial,Helvetica,sans-serif;color:#fff;margin:0 0 18px}
+.services .corrective-card h4+p{margin:0;color:#bdb9b4}
