@@ -10,6 +10,6 @@ export function packageSummary(pkg, bookings, slots, now = Date.now()) {
   const pending = pkg.status === 'pending'&&!pkg.requests_cancelled_at;
   const current = !pending && (upcoming.length > 0 || (pkg.status === 'active' && !expired && pkg.remaining > 0));
   return { dates, upcoming, expired, pending, current,
-    label: pkg.requests_cancelled_at?'Request cancelled':pending ? 'Awaiting activation' : expired ? 'Expired' : pkg.remaining === 0 ? (upcoming.length ? 'Fully scheduled' : 'Used up') : 'Active',
+    label: pkg.status==='rejected'?'Rejected':pkg.requests_cancelled_at?'Request cancelled':pending ? 'Awaiting activation' : expired ? 'Expired' : pkg.remaining === 0 ? (upcoming.length ? 'Fully scheduled' : 'Used up') : 'Active',
     available: pkg.status === 'active' && !expired ? pkg.remaining : 0 };
 }

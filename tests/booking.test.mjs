@@ -565,3 +565,143 @@ test('six guest group requests hold all places and activation does not double-co
   assert.equal((await api.snapshot()).slots.find(s=>s.id===slot.id).reserved,5);
  }finally{globalThis.localStorage=previous;}
 });
+
+test('rejecting account and guest package requests preserves history, releases holds and removes pending counts',async()=>{
+ const previous=globalThis.localStorage,storage=new Map();
+ globalThis.localStorage={getItem:k=>storage.get(k)||null,setItem:(k,v)=>storage.set(k,v)};
+ try{
+  const api=await import('../src/booking/api.js?reject-package-test');
+  const {adminNotificationItems}=await import('../src/booking/adminNotifications.js');
+  const {adminPackageMatchesTab}=await import('../src/booking/adminPackageStatus.js');
+  const data=await api.snapshot(),slot=data.slots.find(s=>s.kind==='personal'&&Date.parse(s.starts_at)>Date.now()+86400000);
+  const id=await api.requestPackageWithDates('online-5',[slot.id]);
+  await api.rejectPackage(id);await api.rejectPackage(id);
+  let state=await api.adminSnapshot(),pkg=state.packages.find(p=>p.id===id);
+  assert.equal(pkg.status,'rejected');assert.ok(pkg.rejected_at);assert.deepEqual(pkg.preferred_slot_ids,[slot.id]);
+  assert.equal(pkg.remaining,5);assert.equal(state.bookings.length,0);
+  assert.equal(adminNotificationItems(state).packages.length,0);
+  assert.equal(adminPackageMatchesTab(pkg,state,'inactive'),true);
+  const replacement=await api.requestPackageWithDates('online-5',[slot.id]);assert.notEqual(replacement,id);
+  await api.rejectPackage(replacement);
+  await api.requestGuestPackage({token:crypto.randomUUID(),name:'Guest',email:'guest@example.com',productId:'online-5',slotIds:[slot.id]});
+  state=await api.adminSnapshot();const guest=state.guest_package_requests[0];
+  await api.rejectPackage(guest.id,true);await api.rejectPackage(guest.id,true);
+  state=await api.adminSnapshot();assert.equal(state.guest_package_requests[0].status,'rejected');
+  assert.equal(adminNotificationItems(state).packages.length,0);
+  await assert.rejects(()=>api.activateGuestPackage(guest.id),/no longer pending/);
+  const active=await api.selectPackage('online-10');
+  await assert.rejects(()=>api.rejectPackage(active),/Only pending/);
+ }finally{globalThis.localStorage=previous;}
+});
+
+test('customer directory includes signed-in package requesters and guests before activation',async()=>{
+ const {customerDirectory}=await import('../src/booking/customerDirectory.js');
+ const data={profiles:[
+  {id:'customer',role:'customer',name:'Customer'},
+  {id:'admin-requester',role:'admin',name:'Admin testing a package'},
+  {id:'admin-only',role:'admin',name:'Admin only'},
+  {id:'removed',role:'customer',archived_at:'2026-01-01'},
+ ],packages:[{id:'p',customer_id:'admin-requester',status:'pending'}],guest_customers:[],
+ guest_package_requests:[{id:'guest-request',name:'Guest',email:'guest@example.com',status:'pending'}]};
+ const list=customerDirectory(data);
+ assert.deepEqual(new Set(list.map(c=>c.key)),new Set(['account:customer','account:admin-requester','request:guest-request']));
+ assert.equal(list.find(c=>c.id==='admin-requester').role,'admin');
+ assert.equal(list.find(c=>c.id==='guest-request').requestId,'guest-request');
+});
+
+test('admin can save a customer without an account and reuse them for a manual booking',async()=>{
+ const previous=globalThis.localStorage,storage=new Map();
+ globalThis.localStorage={getItem:k=>storage.get(k)||null,setItem:(k,v)=>storage.set(k,v)};
+ try{
+  const api=await import('../src/booking/api.js?manual-customer-test');
+  await assert.rejects(()=>api.adminAddCustomer(' ',''),/customer name/);
+  await assert.rejects(()=>api.adminAddCustomer('Manual','bad'),/valid email/);
+  const id=await api.adminAddCustomer(' Manual Customer ','');
+  let state=await api.adminSnapshot();const customer=state.guest_customers.find(c=>c.id===id);
+  assert.equal(customer.name,'Manual Customer');assert.equal(customer.email,null);assert.ok(customer.accepted_at);
+  assert.ok(!state.profiles.some(p=>p.id===id));assert.equal(state.bookings.length,0);
+  const slot=state.slots.find(s=>s.kind==='personal'&&s.is_open&&Date.parse(s.starts_at)>Date.now()+86400000);
+  await api.adminSaveBooking({slot_id:slot.id,guest_customer_id:id,name:customer.name,format:'person',status:'confirmed'});
+  state=await api.adminSnapshot();assert.equal(state.guest_customers.length,1);
+  assert.equal(state.bookings[0].guest_customer_id,id);assert.equal(state.bookings[0].package_id,null);
+ }finally{globalThis.localStorage=previous;}
+});
+
+
+test('customer directory distinguishes registered, manually added and guest mode accounts',async()=>{
+ const {customerDirectory}=await import('../src/booking/customerDirectory.js');
+ const list=customerDirectory({profiles:[{id:'registered',role:'customer'}],packages:[],
+  guest_customers:[{id:'manual'},{id:'activated-guest'}],
+  guest_package_requests:[{id:'pending-guest',status:'pending'},{id:'active-request',guest_customer_id:'activated-guest',status:'active'}]});
+ assert.equal(list.find(c=>c.id==='registered').accountType,'Registered account');
+ assert.equal(list.find(c=>c.id==='manual').accountType,'Manually added account');
+ assert.equal(list.find(c=>c.id==='activated-guest').accountType,'Guest mode account');
+ assert.equal(list.find(c=>c.id==='pending-guest').accountType,'Guest mode account');
+});
+
+test('booking selector matches the customer directory and resolves pending guests without duplicates',async()=>{
+ const previous=globalThis.localStorage,storage=new Map();
+ globalThis.localStorage={getItem:k=>storage.get(k)||null,setItem:(k,v)=>storage.set(k,v)};
+ try{
+  const api=await import('../src/booking/api.js?directory-booking-test');
+  const {bookingCustomerOptions,customerDirectory}=await import('../src/booking/customerDirectory.js');
+  const manual=await api.adminAddCustomer('Manual','');
+  await api.requestGuestPackage({token:crypto.randomUUID(),name:'Pending Guest',email:'pending@example.com',productId:'online-5',slotIds:[]});
+  let state=await api.adminSnapshot();
+  const options=bookingCustomerOptions(state),request=state.guest_package_requests[0];
+  assert.deepEqual(options.map(c=>c.key),customerDirectory(state).map(c=>c.key));
+  assert.equal(options.find(c=>c.id===manual).value,`guest:${manual}`);
+  assert.equal(options.find(c=>c.id===request.id).value,`request:${request.id}`);
+  const slots=state.slots.filter(s=>s.kind==='personal'&&s.is_open&&Date.parse(s.starts_at)>Date.now()+86400000);
+  for(const slot of slots.slice(0,2))await api.adminSaveBooking({slot_id:slot.id,guest_request_id:request.id,name:request.name,email:request.email,format:'person',status:'confirmed'});
+  state=await api.adminSnapshot();const guestId=state.guest_package_requests[0].guest_customer_id;
+  assert.ok(guestId);assert.equal(state.guest_customers.filter(c=>c.email==='pending@example.com').length,1);
+  assert.equal(state.bookings.filter(b=>b.guest_customer_id===guestId).length,2);
+  await api.activateGuestPackage(request.id);
+  state=await api.adminSnapshot();assert.equal(state.guest_package_requests[0].guest_customer_id,guestId);
+  assert.equal(state.guest_customers.filter(c=>c.email==='pending@example.com').length,1);
+  assert.equal(bookingCustomerOptions(state).find(c=>c.id===guestId).accountType,'Guest mode account');
+ }finally{globalThis.localStorage=previous;}
+});
+
+test('package deletion frees dates, keeps customers and does not delete unrelated manual bookings',async()=>{
+ const previous=globalThis.localStorage,storage=new Map();
+ globalThis.localStorage={getItem:k=>storage.get(k)||null,setItem:(k,v)=>storage.set(k,v)};
+ try{
+  const api=await import('../src/booking/api.js?delete-package-test');
+  const {customerDirectory}=await import('../src/booking/customerDirectory.js');
+  const state=await api.snapshot(),slots=state.slots.filter(s=>s.kind==='personal'&&s.is_open&&Date.parse(s.starts_at)>Date.now()+86400000);
+  const account=await api.requestPackageWithDates('online-5',[slots[0].id]);
+  await api.activatePackageForReview(account);await api.deletePackage(account);await api.deletePackage(account);
+  let next=await api.adminSnapshot();assert.ok(!next.packages.some(p=>p.id===account));assert.equal(next.bookings.length,0);assert.ok(next.profiles.length);
+  await api.requestGuestPackage({token:crypto.randomUUID(),name:'Guest Keep','email':'keep@example.com',productId:'online-5',slotIds:[slots[0].id]});
+  next=await api.adminSnapshot();const guest=next.guest_package_requests[0];
+  await api.activateGuestPackage(guest.id);next=await api.adminSnapshot();const guestId=next.guest_package_requests[0].guest_customer_id;
+  await api.adminSaveBooking({slot_id:slots[1].id,guest_customer_id:guestId,name:'Guest Keep',email:'keep@example.com',format:'person',status:'confirmed'});
+  await api.deletePackage(guest.id,true);next=await api.adminSnapshot();
+  assert.equal(next.guest_package_requests.length,0);assert.equal(next.bookings.length,1);assert.equal(next.bookings[0].slot_id,slots[1].id);
+  assert.equal(customerDirectory(next).find(c=>c.id===guestId).accountType,'Guest mode account');
+ }finally{globalThis.localStorage=previous;}
+});
+
+test('viewing customers clears only new-customer notifications while package/session requests remain pending',async()=>{
+ const previous=globalThis.localStorage,storage=new Map();
+ globalThis.localStorage={getItem:k=>storage.get(k)||null,setItem:(k,v)=>storage.set(k,v)};
+ try{
+  const api=await import('../src/booking/api.js?customers-seen-test');
+  const {adminNotificationItems,customerIsNew}=await import('../src/booking/adminNotifications.js');
+  const initial=await api.snapshot(),slot=initial.slots.find(s=>s.kind==='personal'&&s.is_open&&Date.parse(s.starts_at)>Date.now()+86400000);
+  const id=await api.requestPackageWithDates('online-5',[slot.id]);
+  await api.requestGuestPackage({token:crypto.randomUUID(),name:'New Guest',email:'new-guest@example.com',productId:'online-5',slotIds:[]});
+  const before=adminNotificationItems(await api.adminSnapshot());assert.ok(before.customers.length>0);
+  await api.markCustomersSeen();await api.markCustomersSeen();
+  let state=await api.adminSnapshot(),after=adminNotificationItems(state);
+  assert.equal(after.customers.length,0);assert.deepEqual(after.packages,before.packages);assert.deepEqual(after.sessions,before.sessions);
+  assert.equal(state.packages.find(p=>p.id===id).status,'pending');
+  assert.equal(customerIsNew(state.profiles.find(p=>p.id==='demo-customer'),state),false);
+  await api.requestGuestPackage({token:crypto.randomUUID(),name:'Known Guest Again',email:'new-guest@example.com',productId:'online-10',slotIds:[]});
+  assert.equal(adminNotificationItems(await api.adminSnapshot()).customers.length,0);
+  await api.requestGuestPackage({token:crypto.randomUUID(),name:'Another Customer',email:'another@example.com',productId:'online-5',slotIds:[]});
+  state=await api.adminSnapshot();assert.equal(adminNotificationItems(state).customers.length,1);
+ }finally{globalThis.localStorage=previous;}
+});

@@ -29,6 +29,50 @@ export async function authenticate(email,password,signup,name) {
   return Boolean(data.access_token);
 }
 export async function signOut(){try{if(session)await request('/auth/v1/logout','POST');}finally{saveSession(null);}}
+// Email links create/verify the account; no session is granted before verification.
+export async function sendAccountSetupEmail(name,email) {
+  const contact=validateGuestContact(name,email);
+  if(!isLive)return;
+  const redirect=new URL('/profile?setup=password',window.location.origin).href;
+  await request(`/auth/v1/otp?redirect_to=${encodeURIComponent(redirect)}`,'POST',{
+    email:contact.email,create_user:true,data:{name:contact.name},
+  },false);
+}
+let accountLinkPromise;
+export function completeAccountLink() {
+  return accountLinkPromise ||= (async()=>{
+    const hash=new URLSearchParams(window.location.hash.slice(1));
+    const params=new URLSearchParams(window.location.search);
+    const hasLink=hash.has('access_token')||hash.has('error')||params.has('token_hash');
+    if(!hasLink)return Boolean(currentUser());
+    // Remove credentials even when verification fails. Never leave them in history.
+    window.history.replaceState(null,'','/profile?setup=password');
+    saveSession(null);
+    if(hash.has('error'))throw new Error('This email link has expired or is invalid. Request a new link below.');
+    let data;
+    if(params.has('token_hash')) {
+      const type=params.get('type');
+      if(!['signup','invite','magiclink','recovery','email'].includes(type))throw new Error('This email link is invalid. Request a new link below.');
+      data=await request('/auth/v1/verify','POST',{token_hash:params.get('token_hash'),type},false);
+    }else{
+      const access_token=hash.get('access_token'),refresh_token=hash.get('refresh_token');
+      if(!access_token||!refresh_token)throw new Error('This email link is incomplete. Request a new link below.');
+      const response=await fetch(url+'/auth/v1/user',{headers:{apikey:key,Authorization:`Bearer ${access_token}`}});
+      if(!response.ok)throw new Error('This email link has expired or is invalid. Request a new link below.');
+      data={access_token,refresh_token,user:await response.json(),expires_in:Number(hash.get('expires_in'))||3600};
+    }
+    saveSession({...data,expires_at:Math.floor(Date.now()/1000)+(data.expires_in||3600)});
+    return true;
+  })();
+}
+export async function setAccountPassword(password,confirmation) {
+  if(password.length<8)throw new Error('Choose a password with at least 8 characters.');
+  if(password!==confirmation)throw new Error('The passwords do not match.');
+  if(!currentUser())throw new Error('Open the link in your email first.');
+  await request('/auth/v1/user','PUT',{password});
+  await rpc('claim_guest_packages',{});
+  await signOut();
+}
 let demo;
 function demoState(){
   try{const saved=localStorage.getItem(demoKey);if(saved)demo=JSON.parse(saved);}catch{/* Use the in-memory preview if storage is unavailable. */}
@@ -43,6 +87,7 @@ export async function snapshot(){
       throw error;
     }
   }
+  if(session)await rpc('claim_guest_packages',{});
   const [products,slots,packages,bookings,profiles]=await Promise.all([
     request('/rest/v1/products?select=*&order=kind,sessions'),rpc('calendar_slots',{}),
     session?request('/rest/v1/customer_packages?select=*&order=created_at.desc'):[],
@@ -89,7 +134,11 @@ export async function activatePackageForReview(id){
   try{
     const p=s.products.find(p=>p.id===pkg.product_id);
     pkg.status='active';pkg.expires_at=expiryFor(p);
-    for(const slotId of pkg.preferred_slot_ids||[])saveAdminDemo(s,{slot_id:slotId,customer_id:pkg.customer_id,format:p.kind,status:'pending',package_id:pkg.id});
+    for(const slotId of pkg.preferred_slot_ids||[]){
+      const slot=s.slots.find(item=>item.id===slotId);
+      if(!slot?.is_open||Date.parse(slot.starts_at)<=Date.now()||(slot.kind==='group')!==(p.kind==='group'))continue;
+      saveAdminDemo(s,{slot_id:slotId,customer_id:pkg.customer_id,format:p.kind,status:'pending',package_id:pkg.id});
+    }
     persist();
   }catch(error){demo=backup;throw error;}
 }
@@ -126,7 +175,31 @@ export async function adminSnapshot(){
   ]);
   return {products,slots,packages,bookings,profiles,guest_customers,guest_package_requests};
 }
+export async function adminAddCustomer(name,email){
+  const cleanName=name?.trim(),cleanEmail=email?.trim().toLowerCase()||null;
+  if(!cleanName||cleanName.length>150)throw new Error('Enter the customer name.');
+  if(cleanEmail)validateGuestContact(cleanName,cleanEmail);
+  if(isLive)return rpc('admin_add_customer',{p_name:cleanName,p_email:cleanEmail});
+  const s=demoState(),id=crypto.randomUUID(),now=new Date().toISOString();
+  s.guest_customers.push({id,name:cleanName,email:cleanEmail,created_at:now,accepted_at:now});persist();return id;
+}
+
+async function resolveGuestRequestCustomer(values){
+  if(!values?.guest_request_id)return values;
+  let id;
+  if(isLive)id=await rpc('admin_guest_request_customer',{p_request:values.guest_request_id});
+  else{
+    const s=demoState(),request=s.guest_package_requests.find(p=>p.id===values.guest_request_id&&!p.archived_at);
+    if(!request)throw new Error('Guest request not found.');
+    id=request.guest_customer_id;
+    if(!id){id=crypto.randomUUID();s.guest_customers.push({id,name:request.name,email:request.email,created_at:new Date().toISOString(),accepted_at:request.accepted_at});request.guest_customer_id=id;persist();}
+  }
+  return {...values,guest_customer_id:id,guest_request_id:undefined};
+}
+
 export async function adminSaveBooking(values){
+  values=await resolveGuestRequestCustomer(values);
+  if(values.second_customer)values={...values,second_customer:await resolveGuestRequestCustomer(values.second_customer)};
   if(values.second_customer){
     if(values.id||values.format!=='duo')throw new Error('Two customers can be added together only for a new Duo booking.');
     if(isLive)return rpc('admin_save_duo_booking',{p_slot:values.slot_id,p_first:{customer_id:values.customer_id,guest_customer_id:values.guest_customer_id,name:values.name,email:values.email},p_second:values.second_customer,p_status:values.status,p_package:values.package_id||null});
@@ -157,11 +230,39 @@ export async function rescheduleCustomerBooking(bookingId,targetId){
 
 export async function requestGuestPackage({token,name,email,productId,slotIds}){
   const contact=validateGuestContact(name,email);
-  if(isLive)return request('/rest/v1/rpc/request_guest_package','POST',{p_token:token,p_name:contact.name,p_email:contact.email,p_product:productId,p_slots:slotIds},false);
+  if(isLive){
+    await request('/rest/v1/rpc/request_guest_package','POST',{p_token:token,p_name:contact.name,p_email:contact.email,p_product:productId,p_slots:slotIds},false);
+    try{await sendAccountSetupEmail(contact.name,contact.email);}
+    catch(error){error.message=`Your package request is saved, but the account email could not be sent. ${error.message} Please retry with the same details; your request will not be duplicated.`;throw error;}
+    return;
+  }
   const s=demoState();
   if(s.guest_package_requests.some(r=>r.request_token===token))return;
   validatePreferredDates(s.products.find(p=>p.id===productId),slotIds,s.slots.map(slot=>({...slot,reserved:requestedSlotOccupancy(s,slot.id)})),s.bookings,'guest-request');
   s.guest_package_requests.push({id:crypto.randomUUID(),request_token:token,...contact,product_id:productId,preferred_slot_ids:[...slotIds],preferred_slot_requested_at:Object.fromEntries(slotIds.map(id=>[id,new Date().toISOString()])),status:'pending',created_at:new Date().toISOString()});persist();
+}
+
+export async function deletePackage(id,isGuest=false){
+  if(isLive)return rpc('admin_delete_package',{p_package:id,p_guest:isGuest});
+  const s=demoState();
+  if(isGuest){
+    const pkg=s.guest_package_requests.find(p=>p.id===id);
+    if(!pkg)return;
+    if(!pkg.guest_customer_id&&!pkg.archived_at){pkg.guest_customer_id=crypto.randomUUID();s.guest_customers.push({id:pkg.guest_customer_id,name:pkg.name,email:pkg.email,accepted_at:pkg.accepted_at,origin:'guest',created_at:pkg.created_at});}
+    const guest=s.guest_customers.find(c=>c.id===pkg.guest_customer_id);if(guest)guest.origin='guest';
+    s.bookings=s.bookings.filter(b=>b.guest_package_request_id!==id);
+    s.guest_package_requests=s.guest_package_requests.filter(p=>p.id!==id);
+  }else{s.bookings=s.bookings.filter(b=>b.package_id!==id);s.packages=s.packages.filter(p=>p.id!==id);}
+  persist();
+}
+
+export async function rejectPackage(id,isGuest=false){
+  if(isLive)return rpc('admin_reject_package',{p_package:id,p_guest:isGuest});
+  const s=demoState(),pkg=(isGuest?s.guest_package_requests:s.packages).find(p=>p.id===id);
+  if(!pkg)throw new Error('Package request not found.');
+  if(pkg.status==='rejected')return;
+  if(pkg.status!=='pending')throw new Error('Only pending package requests can be rejected.');
+  pkg.status='rejected';pkg.rejected_at=new Date().toISOString();persist();
 }
 
 export async function activateGuestPackage(id){
@@ -171,16 +272,27 @@ export async function activateGuestPackage(id){
   if(request.status==='active')return;
   if(request.status!=='pending')throw new Error('This request is no longer pending.');
   try{
-    const p=s.products.find(p=>p.id===request.product_id),guestId=crypto.randomUUID();
-    s.guest_customers.push({id:guestId,name:request.name,email:request.email,created_at:new Date().toISOString()});
+    const p=s.products.find(p=>p.id===request.product_id),guestId=request.guest_customer_id||crypto.randomUUID();
+    if(!request.guest_customer_id)s.guest_customers.push({id:guestId,name:request.name,email:request.email,created_at:new Date().toISOString()});
     Object.assign(request,{status:'active',guest_customer_id:guestId,remaining:p.sessions,expires_at:expiryFor(p)});
     for(const slotId of request.preferred_slot_ids||[]){
+      const slot=s.slots.find(item=>item.id===slotId);
+      if(!slot?.is_open||Date.parse(slot.starts_at)<=Date.now()||(slot.kind==='group')!==(p.kind==='group'))continue;
       const bookingId=saveAdminDemo(s,{slot_id:slotId,guest_customer_id:guestId,name:request.name,email:request.email,format:p.kind,status:'pending'});
       s.bookings.find(b=>b.id===bookingId).guest_package_request_id=id;request.remaining--;
       if(request.remaining<0)throw new Error('This guest package has no sessions left.');
     }
     persist();
   }catch(error){demo=backup;throw error;}
+}
+
+export async function markCustomersSeen(){
+  if(isLive)return rpc('admin_mark_customers_seen',{});
+  const s=demoState(),now=new Date().toISOString();
+  for(const customer of [...s.profiles,...s.guest_customers,...s.guest_package_requests]){
+    if(customer.role!=='admin'&&!customer.archived_at&&!customer.accepted_at)customer.accepted_at=now;
+  }
+  persist();
 }
 
 export async function acceptCustomer(type,id){

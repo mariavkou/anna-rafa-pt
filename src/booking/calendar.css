@@ -175,3 +175,16 @@
 
 .calendar-app .week-navigation .btn:focus:not(:focus-visible){outline:none;box-shadow:none}
 .calendar-app .week-navigation .btn{box-shadow:none}
+
+/* Account setup shares the customer portal form and panel styles. */
+.customer-app .account-setup h2{font-size:24px}
+.customer-app .account-setup input{display:block;margin-top:6px}
+
+/* Password visibility uses the same inputs and olive accents as account forms. */
+.customer-app .password-field{min-width:0}
+.customer-app .password-input{position:relative}
+.customer-app .password-input input{display:block;width:100%;padding-right:50px;margin-top:0}
+.customer-app .password-toggle{display:inline-flex;align-items:center;justify-content:center;min-width:36px;min-height:36px;position:absolute;right:8px;top:50%;transform:translateY(-50%);padding:6px 8px;border:0;border-radius:6px;background:transparent;color:#4d5a42;font-size:13px;font-weight:600;line-height:1.4;cursor:pointer}
+.customer-app .password-toggle:hover{background:#f0eee7}
+.customer-app .password-toggle:focus-visible{outline:2px solid #606d51;outline-offset:2px}
+.customer-app .password-toggle:disabled{opacity:.55;cursor:not-allowed}

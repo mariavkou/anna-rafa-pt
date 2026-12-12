@@ -9,7 +9,7 @@
 .admin-app .admin-editor{border-color:#dddcd3;box-shadow:none;scroll-margin-top:20px}
 .admin-app .booking-status{display:inline-block;font-size:13px;padding:4px 9px;border-radius:20px;background:#e9ebe3;color:#405137;margin-top:8px;text-transform:capitalize}
 .admin-app .booking-status.pending{background:#fff1df;color:#95622c;border:1px solid #e8cba6}
-.admin-app .booking-status.cancelled{background:#ecece9;color:#666}
+.admin-app .booking-status.cancelled{background:#f7e4e1;color:#a53f36;border-color:#dfb8b1}
 .admin-app .danger-action{color:#8b3d32;border-color:#e2c5bf}
 .admin-app .admin-row-actions{flex-shrink:0;gap:8px;flex-wrap:wrap;justify-content:flex-end}
 .admin-app .admin-row-actions .btn{padding:10px 15px;min-height:42px}
@@ -154,7 +154,7 @@
 .admin-app .customer-choice-title .booking-status{margin:0;font-size:11px;padding:3px 8px}
 
 .admin-app .customer-choice{position:relative}
-.admin-app .customer-choice:has(.booking-status.pending){padding-right:88px}
+.admin-app .customer-choice:has(.booking-status.pending) .customer-choice-title{padding-right:72px}
 .admin-app .customer-choice-title .booking-status.pending{position:absolute;top:12px;right:12px;margin:0}
 
 .admin-app .customer-management-actions{display:flex;align-items:center;flex-wrap:wrap;gap:9px;margin-left:auto}
@@ -193,3 +193,30 @@
 @media(max-width:700px){.admin-app .customer-list-panel{position:static;min-height:0}.admin-app .customer-list-panel .customer-list{position:static;max-height:240px}}
 
 .admin-app .customer-dates .booking-status.cancelled{background:#f7e4e1;border:1px solid #dfb8b1;color:#a53f36}
+
+.booking-page .admin-app .btn.reject-package,
+.booking-page .admin-app .admin-packages .pending-package-heading>.btn.reject-package{background:#f7e4e1;color:#913e34;border-color:#dfb8b1}
+.booking-page .admin-app .btn.reject-package:hover,
+.booking-page .admin-app .admin-packages .pending-package-heading>.btn.reject-package:hover{background:#efd4d0}
+.admin-app .booking-status.cancelled-package{background:#f7e4e1;color:#a53f36;border-color:#dfb8b1}
+
+.admin-app .customer-directory-heading{display:flex;align-items:center;gap:16px;flex-wrap:wrap}
+.admin-app .customer-directory-heading h2{margin:0}
+
+.admin-app .customer-choice .customer-email{display:block;width:100%;min-width:0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;overflow-wrap:normal;text-align:left}
+
+.booking-page .admin-app .btn.add-customer-button{display:inline-flex;align-items:center;justify-content:center;gap:8px;min-height:38px;padding:9px 15px;border:1px solid #566747;border-radius:10px;background:#606d51;color:#fff;font-size:13px;font-weight:600;letter-spacing:normal;line-height:1.4;white-space:nowrap;box-shadow:0 2px 4px rgb(36 39 34 / 8%);transition:background-color .18s,border-color .18s}
+.booking-page .admin-app .btn.add-customer-button:hover:not(:disabled){background:#4d5a42;border-color:#4d5a42}
+.booking-page .admin-app .btn.add-customer-button:focus-visible{outline:2px solid #606d51;outline-offset:3px}
+.booking-page .admin-app .btn.add-customer-button svg{flex-shrink:0}
+
+.booking-page .admin-app .btn.delete-package,
+.booking-page .admin-app .admin-packages .pending-package-heading>.btn.delete-package{background:#f7e4e1;color:#913e34;border-color:#dfb8b1}
+.booking-page .admin-app .btn.delete-package:hover:not(:disabled),
+.booking-page .admin-app .admin-packages .pending-package-heading>.btn.delete-package:hover:not(:disabled){background:#efd4d0}
+
+.booking-page .admin-app .admin-packages .pending-package-heading>.btn.activate-package{background:#e2eddf;color:#405c38;border-color:#b8ceb0}
+.booking-page .admin-app .admin-packages .pending-package-heading>.btn.activate-package:hover:not(:disabled){background:#d3e3ce}
+
+.booking-page .admin-app .admin-packages .request-dates li>.btn{background:#e2eddf;color:#3c6a32;border:1px solid #b7cfae}
+.booking-page .admin-app .admin-packages .request-dates li>.btn:hover:not(:disabled){background:#d3e3ce}
