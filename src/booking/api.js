@@ -200,6 +200,27 @@ async function resolveGuestRequestCustomer(values){
 export async function adminSaveBooking(values){
   values=await resolveGuestRequestCustomer(values);
   if(values.second_customer)values={...values,second_customer:await resolveGuestRequestCustomer(values.second_customer)};
+  if(values.guest_package_request_id||values.previous_guest_package_request_id){
+    if(isLive)return rpc('admin_save_package_booking',{p_booking:values});
+    const backup=structuredClone(demoState());
+    try{
+      let s=demoState();
+      const old=s.bookings.find(b=>b.id===values.id),previous=s.guest_package_requests.find(p=>p.id===old?.guest_package_request_id);
+      if(old?.guest_package_request_id){if(previous&&holdsSlot(old.status))previous.remaining++;old.guest_package_request_id=null;persist();}
+      const result=await adminSaveBooking({...values,guest_package_request_id:null,previous_guest_package_request_id:null});
+      s=demoState();
+      if(values.guest_package_request_id){
+        const pkg=s.guest_package_requests.find(p=>p.id===values.guest_package_request_id),product=s.products.find(p=>p.id===pkg?.product_id),slot=s.slots.find(p=>p.id===values.slot_id);
+        if(!pkg||pkg.archived_at||pkg.status!=='active'||pkg.guest_customer_id!==values.guest_customer_id||values.customer_id||values.package_id)throw new Error('Choose an active package belonging to this customer.');
+        if(product.kind!==values.format)throw new Error('Training format must match the selected package.');
+        if(pkg.expires_at&&Date.parse(slot.starts_at)>=Date.parse(pkg.expires_at))throw new Error('Choose a date before the package expires.');
+        if(pkg.remaining<1)throw new Error('This guest package has no sessions left.');
+        const booking=s.bookings.find(b=>b.id===(Array.isArray(result)?result[0]:result));
+        booking.guest_package_request_id=pkg.id;pkg.remaining--;persist();
+      }
+      return result;
+    }catch(error){demo=backup;persist();throw error;}
+  }
   if(values.second_customer){
     if(values.id||values.format!=='duo')throw new Error('Two customers can be added together only for a new Duo booking.');
     if(isLive)return rpc('admin_save_duo_booking',{p_slot:values.slot_id,p_first:{customer_id:values.customer_id,guest_customer_id:values.guest_customer_id,name:values.name,email:values.email},p_second:values.second_customer,p_status:values.status,p_package:values.package_id||null});

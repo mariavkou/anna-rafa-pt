@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react';
 import AdminModal from './AdminModal';
 import Navbar from './Navbar';
+import { adminBookingPackages } from '../booking/adminBookingPackages';
 import { bookingCustomerOptions } from '../booking/customerDirectory';
 import { adminPackageStatus, adminPackageMatchesTab } from '../booking/adminPackageStatus';
 import { adminTimestamp, newestFirst, sessionRequestedAt } from '../booking/adminDates';
@@ -177,30 +178,34 @@ function AdminBookingForm({booking,data,busy,onSave}){
   const customers=bookingCustomerOptions(data);
   const customerOptions=excluded=>['Registered account','Manually added account','Guest mode account'].map(type=><optgroup label={type} key={type}>{customers.filter(c=>c.accountType===type&&c.value!==excluded).map(c=><option key={c.key} value={c.value} disabled={c.role==='admin'}>{c.name||c.email||'Customer'}</option>)}</optgroup>);
   const [who,setWho]=useState(booking.customer_id?`account:${booking.customer_id}`:booking.guest_customer_id?`guest:${booking.guest_customer_id}`:'new');
-  const guest=data.guest_customers.find(c=>c.id===booking.guest_customer_id);
-  const [name,setName]=useState(guest?.name||''),[email,setEmail]=useState(guest?.email||'');
-  const [format,setFormat]=useState(booking.format||'person'),[packageId,setPackageId]=useState(booking.package_id||'');
-  const slotId=booking.slot_id;
+  const [name,setName]=useState(''),[email,setEmail]=useState('');
+  const [manualFormat,setManualFormat]=useState(booking.format||'person');
+  const [packageValue,setPackageValue]=useState(booking.package_id?`account:${booking.package_id}`:booking.guest_package_request_id?`guest:${booking.guest_package_request_id}`:'');
+  const slotId=booking.slot_id,slot=data.slots.find(s=>s.id===slotId);
+  const packages=adminBookingPackages(data,who,slot,booking);
+  const selectedPackage=packages.find(p=>p.value===packageValue);
+  const selectedProduct=data.products.find(p=>p.id===selectedPackage?.product_id);
+  const format=selectedProduct?.kind||manualFormat;
   const [secondWho,setSecondWho]=useState(''),[secondName,setSecondName]=useState(''),[secondEmail,setSecondEmail]=useState('');
   const canAddSecond=!booking.id&&format==='duo'&&!data.bookings.some(b=>b.slot_id===slotId&&holdsSlot(b.status));
-  const secondCustomer=canAddSecond&&secondWho?{customer_id:secondWho.startsWith('account:')?secondWho.slice(8):null,guest_customer_id:secondWho.startsWith('guest:')?secondWho.slice(6):null,guest_request_id:secondWho.startsWith('request:')?secondWho.slice(8):null,name:secondName,email:secondEmail}:null;
-  const accountId=who.startsWith('account:')?who.slice(8):null;
-  const packages=data.packages.filter(p=>p.customer_id===accountId&&p.status==='active'&&(p.remaining>0||p.id===booking.package_id)&&data.products.find(x=>x.id===p.product_id)?.kind===format);
-
-  return <section className="panel admin-editor" aria-labelledby="booking-editor-heading"><h2 id="booking-editor-heading">{booking.id?'Edit booking':'Create a booking'}</h2><p>Choose an existing customer or add a name yourself. A customer login is not required for manually entered names.</p><form onSubmit={e=>{e.preventDefault();const values=Object.fromEntries(new FormData(e.currentTarget));onSave({...booking,slot_id:slotId,format,status:values.status,customer_id:accountId,guest_customer_id:who.startsWith('guest:')?who.slice(6):null,guest_request_id:who.startsWith('request:')?who.slice(8):null,name,email,package_id:packageId||null,second_customer:secondCustomer});}}>
-    <label>Customer<select value={who} onChange={e=>{const value=e.target.value;setWho(value);setPackageId('');const record=customers.find(c=>c.value===value);setName(record?.name||'');setEmail(record?.email||'');}}><option value="new">Add a customer name</option>{customerOptions()}</select></label>
-    {!accountId&&<div className="formgrid"><label>Customer name<input value={name} onChange={e=>setName(e.target.value)} required maxLength={150} placeholder="Full name"/></label><label>Email · optional<input value={email} onChange={e=>setEmail(e.target.value)} type="email"/></label></div>}
-    {who.startsWith('guest:')&&<p className="foot">Changing this saved customer’s name updates their other bookings too.</p>}
-    <div className="formgrid"><label>Training format<select value={format} onChange={e=>{setFormat(e.target.value);setPackageId('');}}>{FORMATS.map(f=><option key={f.id} value={f.id}>{f.label}</option>)}</select></label><label>Status<select name="status" defaultValue={booking.status||'confirmed'}><option value="pending">Awaiting confirmation</option><option value="confirmed">Confirmed</option></select></label></div>
-
-    {canAddSecond&&<div className="duo-second-customer"><label>Second customer<select value={secondWho} onChange={event=>{const value=event.target.value;setSecondWho(value);const record=customers.find(c=>c.value===value);setSecondName(record?.name||'');setSecondEmail(record?.email||'');}}><option value="">Add the second customer later</option><option value="new">Add a new customer name</option>{customerOptions(who)}</select></label>
-      {secondWho&&!secondWho.startsWith('account:')&&<div className="formgrid"><label>Second customer name<input value={secondName} onChange={event=>setSecondName(event.target.value)} required maxLength={150} placeholder="Full name"/></label><label>Email · optional<input type="email" value={secondEmail} onChange={event=>setSecondEmail(event.target.value)}/></label></div>}
-      <p className="foot">Both customers share this Duo session. A selected package uses one credit for the pair.</p>
-    </div>}
-    {accountId&&<label>Package credit<select value={packageId} onChange={e=>setPackageId(e.target.value)}><option value="">Manual booking · do not deduct a package credit</option>{packages.map(p=><option key={p.id} value={p.id}>{productLabel(data.products.find(x=>x.id===p.product_id))} · {p.remaining} remaining</option>)}</select></label>}
-    <p className="status-note">{packageId?'One session will be allocated to this booking. Editing or confirming it will not deduct the same credit twice.':'This is a manual booking. No package credit will be deducted.'} Pending bookings also hold their place in the calendar.</p>
-    <div className="row"><button className="btn primary" disabled={busy}>Save booking</button></div>
-  </form></section>;
+  function customerValues(value,newName,newEmail){
+    const saved=customers.find(c=>c.value===value);
+    return {customer_id:value.startsWith('account:')?value.slice(8):null,guest_customer_id:value.startsWith('guest:')?value.slice(6):null,guest_request_id:value.startsWith('request:')?value.slice(8):null,name:saved?.name||newName,email:saved?.email||newEmail};
+  }
+  return <section className="panel admin-editor" aria-labelledby="booking-editor-heading"><h2 id="booking-editor-heading">{booking.id?'Edit booking':'Create a booking'}</h2><p>Select the customer and the package to use for this session.</p>
+    <form onSubmit={event=>{event.preventDefault();onSave({...booking,...customerValues(who,name,email),slot_id:slotId,format,status:booking.id?booking.status:'confirmed',package_id:selectedPackage&&!selectedPackage.isGuest?selectedPackage.id:null,guest_package_request_id:selectedPackage?.isGuest?selectedPackage.id:null,previous_guest_package_request_id:booking.guest_package_request_id||null,second_customer:canAddSecond&&secondWho?customerValues(secondWho,secondName,secondEmail):null});}}>
+      <label>Customer<select value={who} disabled={busy} onChange={event=>{setWho(event.target.value);setPackageValue('');setName('');setEmail('');setSecondWho('');}}><option value="new">Add a customer name</option>{customerOptions()}</select></label>
+      {who==='new'&&<div className="formgrid"><label>Customer name<input value={name} onChange={e=>setName(e.target.value)} required maxLength={150}/></label><label>Email · optional<input type="email" value={email} onChange={e=>setEmail(e.target.value)}/></label></div>}
+      <label>Use package<select value={selectedPackage?.value||''} disabled={busy} onChange={event=>setPackageValue(event.target.value)}><option value="">Manual booking · no package credit</option>{packages.map(p=>{const product=data.products.find(item=>item.id===p.product_id);return <option key={p.value} value={p.value}>{FORMATS.find(f=>f.id===product.kind)?.label} · {productLabel(product)} · {p.remaining} sessions remaining</option>;})}</select></label>
+      {selectedPackage?<label>Training format<input value={FORMATS.find(f=>f.id===format)?.label||format} readOnly/></label>:<label>Training format<select value={manualFormat} disabled={busy} onChange={event=>setManualFormat(event.target.value)}>{FORMATS.filter(f=>!slot||(f.id==='group')===(slot.kind==='group')).map(f=><option key={f.id} value={f.id}>{f.label}</option>)}</select></label>}
+      {canAddSecond&&<div className="duo-second-customer"><label>Second customer<select value={secondWho} disabled={busy} onChange={event=>setSecondWho(event.target.value)}><option value="">Add the second customer later</option><option value="new">Add a new customer name</option>{customerOptions(who)}</select></label>
+        {secondWho==='new'&&<div className="formgrid"><label>Second customer name<input value={secondName} onChange={e=>setSecondName(e.target.value)} required maxLength={150}/></label><label>Email · optional<input type="email" value={secondEmail} onChange={e=>setSecondEmail(e.target.value)}/></label></div>}
+        <p className="foot">Both customers share this Duo session. One session is deducted from the selected package.</p>
+      </div>}
+      <p className="status-note">{selectedPackage?'One session will be deducted from the selected package.':'No package credit will be deducted.'}{!booking.id&&' This booking will be confirmed immediately.'}</p>
+      <div className="row"><button className="btn primary" disabled={busy}>Save booking</button></div>
+    </form>
+  </section>;
 }
 
 function AdminSlotForm({slot,busy,onSave}){

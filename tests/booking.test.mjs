@@ -705,3 +705,39 @@ test('viewing customers clears only new-customer notifications while package/ses
   state=await api.adminSnapshot();assert.equal(adminNotificationItems(state).customers.length,1);
  }finally{globalThis.localStorage=previous;}
 });
+
+test('admin package choices belong to the selected customer and match slot, validity and remaining credits',async()=>{
+ const {adminBookingPackages}=await import('../src/booking/adminBookingPackages.js');
+ const future=new Date(now+86400000).toISOString();
+ const data={products:[{id:'individual',kind:'online'},{id:'group',kind:'group'}],packages:[
+  {id:'own',customer_id:'me',product_id:'individual',status:'active',remaining:2},
+  {id:'foreign',customer_id:'other',product_id:'individual',status:'active',remaining:2},
+  {id:'group',customer_id:'me',product_id:'group',status:'active',remaining:2},
+  {id:'empty',customer_id:'me',product_id:'individual',status:'active',remaining:0},
+  {id:'pending',customer_id:'me',product_id:'individual',status:'pending',remaining:5},
+ ],guest_package_requests:[{id:'guest-pkg',guest_customer_id:'guest',product_id:'individual',status:'active',remaining:1}]};
+ assert.deepEqual(adminBookingPackages(data,'account:me',{kind:'personal',starts_at:future},{},now).map(p=>p.id),['own']);
+ assert.deepEqual(adminBookingPackages(data,'account:me',{kind:'personal',starts_at:future},{package_id:'empty'},now).map(p=>p.id),['own','empty']);
+ assert.deepEqual(adminBookingPackages(data,'guest:guest',{kind:'personal',starts_at:future},{},now).map(p=>p.value),['guest:guest-pkg']);
+});
+
+test('guest package admin booking deducts one credit and edits do not charge twice',async()=>{
+ const previous=globalThis.localStorage,storage=new Map();
+ globalThis.localStorage={getItem:k=>storage.get(k)||null,setItem:(k,v)=>storage.set(k,v)};
+ try{
+  const api=await import('../src/booking/api.js?guest-package-booking-test');
+  await api.requestGuestPackage({token:crypto.randomUUID(),name:'Package Guest',email:'credit@example.com',productId:'online-5',slotIds:[]});
+  let state=await api.adminSnapshot();const id=state.guest_package_requests[0].id;
+  await api.activateGuestPackage(id);state=await api.adminSnapshot();const pkg=state.guest_package_requests[0];
+  const slot=state.slots.find(s=>s.kind==='personal'&&s.is_open&&Date.parse(s.starts_at)>Date.now()+86400000);
+  const values={slot_id:slot.id,guest_customer_id:pkg.guest_customer_id,name:'Package Guest',email:'credit@example.com',format:'online',status:'confirmed',guest_package_request_id:id};
+  const bookingId=await api.adminSaveBooking(values);
+  state=await api.adminSnapshot();assert.equal(state.guest_package_requests[0].remaining,4);assert.equal(state.bookings[0].status,'confirmed');
+  await api.adminSaveBooking({...values,id:bookingId,previous_guest_package_request_id:id});
+  assert.equal((await api.adminSnapshot()).guest_package_requests[0].remaining,4);
+  await assert.rejects(()=>api.adminSaveBooking({...values,id:bookingId,format:'duo',previous_guest_package_request_id:id}),/format must match/);
+  state=await api.adminSnapshot();assert.equal(state.guest_package_requests[0].remaining,4);assert.equal(state.bookings[0].format,'online');
+  await api.adminSaveBooking({...values,id:bookingId,guest_package_request_id:null,previous_guest_package_request_id:id});
+  state=await api.adminSnapshot();assert.equal(state.guest_package_requests[0].remaining,5);assert.equal(state.bookings[0].guest_package_request_id,null);
+ }finally{globalThis.localStorage=previous;}
+});
