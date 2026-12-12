@@ -220,3 +220,5 @@
 
 .booking-page .admin-app .admin-packages .request-dates li>.btn{background:#e2eddf;color:#3c6a32;border:1px solid #b7cfae}
 .booking-page .admin-app .admin-packages .request-dates li>.btn:hover:not(:disabled){background:#d3e3ce}
+
+.admin-app .admin-packages .request-dates li>.booking-status.confirmed{background:#e2eddf;color:#3c6a32;border:1px solid #b7cfae}
