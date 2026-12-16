@@ -7,7 +7,7 @@
   "scripts": {
     "dev": "vite",
     "build": "vite build",
-    "test:booking": "node --test tests/booking.test.mjs tests/account-setup.test.mjs",
+    "test:booking": "node --test tests/booking.test.mjs tests/account-setup.test.mjs tests/package-request-email.test.mjs",
     "test:booking:database": "node tests/booking-database.mjs",
     "lint": "eslint .",
     "preview": "vite preview",

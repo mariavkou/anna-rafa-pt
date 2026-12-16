@@ -5,7 +5,7 @@ const {PGlite}=await import(runtime?`${runtime}/dist/index.js`:'@electric-sql/pg
 const {btree_gist}=await import(runtime?`${runtime}/dist/contrib/btree_gist.js`:'@electric-sql/pglite/contrib/btree_gist');
 const db=new PGlite({extensions:{btree_gist}});
 try{
- await db.exec(`create role anon;create role authenticated;create schema auth;create table auth.users(id uuid primary key,email text,raw_user_meta_data jsonb default '{}',email_confirmed_at timestamptz);create function auth.uid() returns uuid language sql stable as $$select nullif(current_setting('request.jwt.claim.sub',true),'')::uuid$$;grant usage on schema public,auth to anon,authenticated;`);
+ await db.exec(`create role anon;create role authenticated;create role service_role;create schema auth;create table auth.users(id uuid primary key,email text,raw_user_meta_data jsonb default '{}',email_confirmed_at timestamptz);create function auth.uid() returns uuid language sql stable as $$select nullif(current_setting('request.jwt.claim.sub',true),'')::uuid$$;grant usage on schema public,auth to anon,authenticated;`);
  for(const file of (await readdir(new URL('../supabase/migrations/',import.meta.url))).filter(f=>f.endsWith('.sql')).sort())await db.exec(await readFile(new URL('../supabase/migrations/'+file,import.meta.url),'utf8'));
  const at=time=>`2026-12-20 ${time} Europe/Zurich`;
  for(const [start,end] of [['12:00','12:15'],['12:15','13:30'],['13:30','14:00'],['14:00','15:00']])await db.query("insert into public.calendar_slots(starts_at,ends_at,kind,capacity,is_open) values($1::timestamptz,$2::timestamptz,'personal',1,true)",[at(start),at(end)]);
