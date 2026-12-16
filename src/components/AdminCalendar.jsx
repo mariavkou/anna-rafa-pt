@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react';
 import AdminModal from './AdminModal';
 import Navbar from './Navbar';
+import { calendarTimeline, sessionMinutes } from '../booking/sessionTimes';
 import { adminBookingPackages } from '../booking/adminBookingPackages';
 import { bookingCustomerOptions } from '../booking/customerDirectory';
 import { adminPackageStatus, adminPackageMatchesTab } from '../booking/adminPackageStatus';
@@ -9,7 +10,7 @@ import { pendingPackagesForSlot } from '../booking/customerProfile';
 import AdminCustomers from './AdminCustomers';
 import { adminNotificationItems, adminNotificationCounts } from '../booking/adminNotifications';
 import * as api from '../booking/api';
-import { FORMATS, productLabel, money, dayKey, prettyDate, timeLabel, monday, addDays, holdsSlot, adminCustomerLimit, adminWeekCells } from '../booking/model';
+import { FORMATS, productLabel, money, dayKey, prettyDate, timeLabel, monday, addDays, holdsSlot, adminCustomerLimit, adminWeekCells, zurichInstant } from '../booking/model';
 import './BookingCalendar.css';
 import '../booking/calendar.css';
 import '../booking/admin.css';
@@ -70,6 +71,7 @@ export default function AdminCalendar(){
   }
   const selectedSlot=slot(details);
   const calendarCells=adminWeekCells(data.slots,week);
+  const timeline=calendarTimeline(calendarCells);
   function navigate(value){
     closeModal();if(value==='packages')setPackageTab('all');
     if(value==='customers')setDirectoryVisit(visit=>visit+1);
@@ -90,19 +92,20 @@ export default function AdminCalendar(){
     {authorized&&<>
       <div id="admin-panel-calendar" role="region" aria-label="Calendar" hidden={tab!=='calendar'}>
       <div className="admin-stats admin-notification-stats"><span className="stat-packages"><strong>{notificationCounts.packages}</strong> New package requests to activate</span><span className="stat-sessions"><strong>{notificationCounts.sessions}</strong> New session requests to confirm</span><span className="stat-customers"><strong>{notificationCounts.customers}</strong> New customers</span></div>
-      <section className="panel"><div className="calendar-toolbar"><div><h2>Weekly calendar</h2><p className="foot">09:00–20:00 start times · Switzerland local time · Green = available, amber = partially booked group, orange = pending, red = fully booked, grey = not available or past. Open a slot for customer names.</p></div></div>
+      <section className="panel"><div className="calendar-toolbar"><div><h2>Weekly calendar</h2><p className="foot">Switzerland local time · Session boxes show their duration · Green = available, amber = partially booked group, orange = pending, red = fully booked, grey = not available or past. Open a slot for customer names.</p></div></div>
         <p className="foot">Group classes: Monday 12:00 &amp; 18:00 · Wednesday 12:00 · Friday 12:00 &amp; 17:00. Each group slot has six places.</p>
         <div className="calendar-legend admin-calendar-legend" aria-label="Calendar colours"><span><i className="legend-available"/>Green · Available</span><span><i className="legend-partial"/>Amber · Group places available</span><span><i className="legend-pending"/>Orange · Pending</span><span><i className="legend-booked"/>Red · Booked</span><span><i className="legend-unavailable"/>Gray · Unavailable / past</span></div>
         <div className="calendar-toolbar"><button className="btn" onClick={()=>setWeek(addDays(week,-7))}>Previous week</button><strong>{prettyDate(`${week}T12:00Z`)} – {prettyDate(`${addDays(week,6)}T12:00Z`)}</strong><button className="btn" onClick={()=>setWeek(addDays(week,7))}>Next week</button></div>
-        <div className="calendar-scroll"><div className="date-grid">{days.map(day=><div className="calendar-day" key={day}><h3>{prettyDate(`${day}T12:00Z`)}</h3>{calendarCells.filter(s=>dayKey(s.starts_at)===day).map(s=>{
+        <div className="calendar-scroll"><div className="date-grid">{days.map(day=><div className="calendar-day" key={day}><h3>{prettyDate(`${day}T12:00Z`)}</h3><div className="admin-day-timeline" style={{height:`${(timeline.end-timeline.start)*2}px`}}>{calendarCells.filter(s=>dayKey(s.starts_at)===day).map(s=>{
           const people=roster(s.id),proposals=[...requests(s.id),...guestRequests(s.id)];
           const hover=[...people.map(b=>`${name(b)} · ${b.status}`),...proposals.map(p=>`${p.name||name({customer_id:p.customer_id})} · Package awaiting activation`)].join('\n')||'No customers in this slot';
           const past=Date.parse(s.starts_at)<=Date.now();
           const personalBooked=s.kind!=='group'&&people.length>0;
           const hasPending=proposals.length>0||people.some(b=>b.status==='pending');
           const state=hasPending?'pending-slot':personalBooked&&!past&&s.is_open?'booked-slot':past||!s.is_open?'closed':people.some(b=>b.status==='pending')?'pending-slot':count(s)>=adminCustomerLimit(s)?'booked-slot':s.kind==='group'&&count(s)>0?'partial-slot':'available-slot';
-          return <button key={s.id} className={`date-slot ${state} ${details===s.id?'selected':''}`} disabled={busy||s.placeholder} title={s.placeholder?s.past?'Past hour':'Availability not published yet':hover} aria-label={`${prettyDate(s.starts_at)} ${timeLabel(s.starts_at)}, ${s.kind}, ${count(s)} of ${adminCustomerLimit(s)}. ${hover}`} onClick={()=>{setDetails(s.id);setSlotEdit(s);setEditing(null);setAction(null);setError('');}}><strong>{timeLabel(s.starts_at)}</strong><small>{s.kind==='group'?'Group':'Personal / Duo'} · {count(s)}/{adminCustomerLimit(s)}</small><small>{hasPending?'Pending':personalBooked&&!past&&s.is_open?'Booked':past?'Past':s.placeholder?'Not published':!s.is_open?'Not available':count(s)>=adminCustomerLimit(s)?people.some(b=>b.status==='pending')?'Pending requests':'Fully booked':people.some(b=>b.status==='pending')?'Pending requests':'Available'}</small></button>;
-        })}</div>)}</div></div>
+          const duration=(Date.parse(s.ends_at)-Date.parse(s.starts_at))/60000;
+          return <button key={s.id} style={{top:`${(sessionMinutes(s.starts_at)-timeline.start)*2}px`,height:`${Math.max(24,duration*2-6)}px`}} className={`date-slot ${duration<45?'short-session':''} ${duration<25?'very-short-session':''} ${state} ${details===s.id?'selected':''}`} disabled={busy||s.placeholder} title={s.placeholder?s.past?'Past hour':'Availability not published yet':hover} aria-label={`${prettyDate(s.starts_at)} ${timeLabel(s.starts_at)}, ${s.kind}, ${count(s)} of ${adminCustomerLimit(s)}. ${hover}`} onClick={()=>{setDetails(s.id);setSlotEdit(s);setEditing(null);setAction(null);setError('');}}><strong>{timeLabel(s.starts_at)}–{timeLabel(s.ends_at)}</strong><small>{s.kind==='group'?'Group':'Personal / Duo'} · {count(s)}/{adminCustomerLimit(s)}</small><small>{hasPending?'Pending':personalBooked&&!past&&s.is_open?'Booked':past?'Past':s.placeholder?'Not published':!s.is_open?'Not available':count(s)>=adminCustomerLimit(s)?people.some(b=>b.status==='pending')?'Pending requests':'Fully booked':people.some(b=>b.status==='pending')?'Pending requests':'Available'}</small></button>;
+        })}</div></div>)}</div></div>
       </section>
       <AdminModal open={!rejectTarget&&Boolean(selectedSlot||slotEdit||editing||action)} label={action?'Confirm booking change':editing?'Edit customer booking':selectedSlot?(selectedSlot.kind==='group'?'Online group':'Personal / Duo'):'Edit availability'} busy={busy} onClose={closePrevious}>
         {error&&<div className="message warn" role="alert">{error}</div>}
@@ -180,8 +183,10 @@ function AdminBookingForm({booking,data,busy,onSave}){
   const [who,setWho]=useState(booking.customer_id?`account:${booking.customer_id}`:booking.guest_customer_id?`guest:${booking.guest_customer_id}`:'new');
   const [name,setName]=useState(''),[email,setEmail]=useState('');
   const [manualFormat,setManualFormat]=useState(booking.format||'person');
+  const [timeError,setTimeError]=useState('');
   const [packageValue,setPackageValue]=useState(booking.package_id?`account:${booking.package_id}`:booking.guest_package_request_id?`guest:${booking.guest_package_request_id}`:'');
   const slotId=booking.slot_id,slot=data.slots.find(s=>s.id===slotId);
+  const [startTime,setStartTime]=useState(slot?timeLabel(slot.starts_at):''),[endTime,setEndTime]=useState(slot?timeLabel(slot.ends_at):'');
   const packages=adminBookingPackages(data,who,slot,booking);
   const selectedPackage=packages.find(p=>p.value===packageValue);
   const selectedProduct=data.products.find(p=>p.id===selectedPackage?.product_id);
@@ -193,7 +198,9 @@ function AdminBookingForm({booking,data,busy,onSave}){
     return {customer_id:value.startsWith('account:')?value.slice(8):null,guest_customer_id:value.startsWith('guest:')?value.slice(6):null,guest_request_id:value.startsWith('request:')?value.slice(8):null,name:saved?.name||newName,email:saved?.email||newEmail};
   }
   return <section className="panel admin-editor" aria-labelledby="booking-editor-heading"><h2 id="booking-editor-heading">{booking.id?'Edit booking':'Create a booking'}</h2><p>Select the customer and the package to use for this session.</p>
-    <form onSubmit={event=>{event.preventDefault();onSave({...booking,...customerValues(who,name,email),slot_id:slotId,format,status:booking.id?booking.status:'confirmed',package_id:selectedPackage&&!selectedPackage.isGuest?selectedPackage.id:null,guest_package_request_id:selectedPackage?.isGuest?selectedPackage.id:null,previous_guest_package_request_id:booking.guest_package_request_id||null,second_customer:canAddSecond&&secondWho?customerValues(secondWho,secondName,secondEmail):null});}}>
+    <form onSubmit={event=>{event.preventDefault();setTimeError('');try{onSave({...booking,...customerValues(who,name,email),slot_id:slotId,starts_at:startTime===timeLabel(slot.starts_at)?slot.starts_at:zurichInstant(dayKey(slot.starts_at),startTime),ends_at:endTime===timeLabel(slot.ends_at)?slot.ends_at:zurichInstant(dayKey(slot.starts_at),endTime),format,status:booking.id?booking.status:'confirmed',package_id:selectedPackage&&!selectedPackage.isGuest?selectedPackage.id:null,guest_package_request_id:selectedPackage?.isGuest?selectedPackage.id:null,previous_guest_package_request_id:booking.guest_package_request_id||null,second_customer:canAddSecond&&secondWho?customerValues(secondWho,secondName,secondEmail):null});}catch(error){setTimeError(error.message);}}}>
+      <div className="formgrid"><label>Start time<input type="time" step="900" value={startTime} onChange={event=>setStartTime(event.target.value)} required disabled={busy}/></label><label>End time<input type="time" step="900" value={endTime} onChange={event=>setEndTime(event.target.value)} required disabled={busy}/></label></div>
+      <p className="foot">{slot?prettyDate(slot.starts_at):''} · Switzerland local time.{data.bookings.filter(b=>b.slot_id===slotId&&holdsSlot(b.status)).length>1?' Changing the time updates this session for all customers in the slot.':''}</p>
       <label>Customer<select value={who} disabled={busy} onChange={event=>{setWho(event.target.value);setPackageValue('');setName('');setEmail('');setSecondWho('');}}><option value="new">Add a customer name</option>{customerOptions()}</select></label>
       {who==='new'&&<div className="formgrid"><label>Customer name<input value={name} onChange={e=>setName(e.target.value)} required maxLength={150}/></label><label>Email · optional<input type="email" value={email} onChange={e=>setEmail(e.target.value)}/></label></div>}
       <label>Use package<select value={selectedPackage?.value||''} disabled={busy} onChange={event=>setPackageValue(event.target.value)}><option value="">Manual booking · no package credit</option>{packages.map(p=>{const product=data.products.find(item=>item.id===p.product_id);return <option key={p.value} value={p.value}>{FORMATS.find(f=>f.id===product.kind)?.label} · {productLabel(product)} · {p.remaining} sessions remaining</option>;})}</select></label>
@@ -203,6 +210,7 @@ function AdminBookingForm({booking,data,busy,onSave}){
         <p className="foot">Both customers share this Duo session. One session is deducted from the selected package.</p>
       </div>}
       <p className="status-note">{selectedPackage?'One session will be deducted from the selected package.':'No package credit will be deducted.'}{!booking.id&&' This booking will be confirmed immediately.'}</p>
+      {timeError&&<p className="message warn" role="alert">{timeError}</p>}
       <div className="row"><button className="btn primary" disabled={busy}>Save booking</button></div>
     </form>
   </section>;

@@ -1,3 +1,4 @@
+import { resizeSessionDemo, restoreSessionLayoutsDemo } from './sessionTimes.js';
 import { updatePreferredRequestDates } from './adminDates.js';
 import { rescheduleCustomerDemo } from './customerProfile.js';
 import { validatePreferredDates, validateGuestContact } from './packageRequests.js';
@@ -115,7 +116,7 @@ export async function requestPackageWithDates(productId,slotIds){
   pkg.preferred_slot_requested_at=updatePreferredRequestDates(pkg,slotIds);pkg.preferred_slot_ids=[...slotIds];persist();return pkg.id;
 }
 export async function reserve(packageId,slotId){if(isLive)return rpc('reserve_slot',{p_package:packageId,p_slot:slotId});const result=bookDemo(demoState(),packageId,slotId);persist();return result.id;}
-export async function cancelBooking(id,admin){if(isLive)return rpc('cancel_booking',{p_booking:id});const s=demoState(),booking=s.bookings.find(b=>b.id===id),guest=s.guest_package_requests.find(p=>p.id===booking?.guest_package_request_id);const refunded=cancelDemo(s,id,admin);if(guest)guest.remaining++;persist();return refunded||Boolean(guest);}
+export async function cancelBooking(id,admin){if(isLive)return rpc('cancel_booking',{p_booking:id});const s=demoState(),booking=s.bookings.find(b=>b.id===id),guest=s.guest_package_requests.find(p=>p.id===booking?.guest_package_request_id);const refunded=cancelDemo(s,id,admin);if(guest)guest.remaining++;restoreSessionLayoutsDemo(s);persist();return refunded||Boolean(guest);}
 export async function activatePackage(id){
   if(isLive)return rpc('approve_package_request',{p_package:id});
   const s=demoState(),backup=structuredClone(s),pkg=s.packages.find(p=>p.id===id);
@@ -144,7 +145,7 @@ export async function activatePackageForReview(id){
 }
 export async function saveSlot(slot){
   if(isLive)return rpc('save_calendar_slot',{p_id:slot.id||null,p_start:slot.starts_at,p_kind:slot.kind,p_open:slot.is_open});
-  const s=demoState(),start=Date.parse(slot.starts_at),end=start+3600000;
+  const s=demoState(),start=Date.parse(slot.starts_at),previous=s.slots.find(x=>x.id===slot.id),end=start+(previous?Date.parse(previous.ends_at)-Date.parse(previous.starts_at):3600000);
   if(start<=Date.now())throw new Error('Choose a future date and time.');
   if(s.slots.some(x=>x.id!==slot.id && Date.parse(x.starts_at)<end && Date.parse(x.ends_at)>start))throw new Error('This overlaps another calendar slot.');
   const existing=s.slots.find(x=>x.id===slot.id);
@@ -200,6 +201,14 @@ async function resolveGuestRequestCustomer(values){
 export async function adminSaveBooking(values){
   values=await resolveGuestRequestCustomer(values);
   if(values.second_customer)values={...values,second_customer:await resolveGuestRequestCustomer(values.second_customer)};
+  if(values.starts_at&&values.ends_at){
+    if(isLive)return rpc('admin_save_timed_booking',{p_booking:values,p_start:values.starts_at,p_end:values.ends_at});
+    const backup=structuredClone(demoState());
+    try{
+      resizeSessionDemo(demoState(),values.slot_id,values.starts_at,values.ends_at);persist();
+      return await adminSaveBooking({...values,starts_at:null,ends_at:null});
+    }catch(error){demo=backup;persist();throw error;}
+  }
   if(values.guest_package_request_id||values.previous_guest_package_request_id){
     if(isLive)return rpc('admin_save_package_booking',{p_booking:values});
     const backup=structuredClone(demoState());
@@ -238,7 +247,7 @@ export async function adminConfirmBooking(id){
   if(isLive)return rpc('admin_confirm_booking',{p_booking:id});
   const b=demoState().bookings.find(b=>b.id===id);if(b?.status!=='pending')throw new Error('Only a pending booking can be confirmed.');b.status='confirmed';persist();
 }
-export async function adminDeleteBooking(id){if(isLive)return rpc('admin_delete_booking',{p_booking:id});const s=demoState(),b=s.bookings.find(b=>b.id===id),guest=s.guest_package_requests.find(p=>p.id===b?.guest_package_request_id);if(guest&&holdsSlot(b.status))guest.remaining++;deleteAdminDemo(s,id);persist();}
+export async function adminDeleteBooking(id){if(isLive)return rpc('admin_delete_booking',{p_booking:id});const s=demoState(),b=s.bookings.find(b=>b.id===id),guest=s.guest_package_requests.find(p=>p.id===b?.guest_package_request_id);if(guest&&holdsSlot(b.status))guest.remaining++;deleteAdminDemo(s,id);restoreSessionLayoutsDemo(s);persist();}
 export async function ensureAdminWeek(week){
   if(isLive){try{return await rpc('ensure_admin_week',{p_monday:week});}catch(error){if(/ensure_admin_week|schema cache/i.test(error.message))throw new Error('Apply 202611200004_hourly_availability.sql in the Supabase SQL Editor, then refresh to enable the full hourly calendar.');throw error;}}
   seedAdminWeek(demoState(),week);persist();
@@ -274,7 +283,7 @@ export async function deletePackage(id,isGuest=false){
     s.bookings=s.bookings.filter(b=>b.guest_package_request_id!==id);
     s.guest_package_requests=s.guest_package_requests.filter(p=>p.id!==id);
   }else{s.bookings=s.bookings.filter(b=>b.package_id!==id);s.packages=s.packages.filter(p=>p.id!==id);}
-  persist();
+  restoreSessionLayoutsDemo(s);persist();
 }
 
 export async function rejectPackage(id,isGuest=false){

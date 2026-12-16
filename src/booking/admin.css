@@ -222,3 +222,23 @@
 .booking-page .admin-app .admin-packages .request-dates li>.btn:hover:not(:disabled){background:#d3e3ce}
 
 .admin-app .admin-packages .request-dates li>.booking-status.confirmed{background:#e2eddf;color:#3c6a32;border:1px solid #b7cfae}
+
+/* Give the stacked phone directory and selected details distinct boundaries. */
+.admin-app .customer-mobile-section-label{display:none}
+@media(max-width:700px){
+  .admin-app .customer-workspace{gap:24px}
+  .admin-app .customer-list-panel{background:#f7f5f0;border:1px solid #dddcd3;border-radius:14px;padding:12px}
+  .admin-app .customer-mobile-section-label{display:flex;align-items:center;justify-content:space-between;gap:12px;margin:0 0 12px;color:#606d51;font-size:12px;font-weight:600;letter-spacing:.06em}
+  .admin-app .customer-mobile-section-label span{font-size:11px;background:#e9ebe3;border-radius:20px;padding:3px 8px;letter-spacing:normal}
+  .admin-app .customer-list-panel .customer-list{max-height:260px;padding:2px 4px 2px 2px;scrollbar-width:thin;scrollbar-color:#b4bba9 #eeefe8}
+  .admin-app .customer-detail{background:#fff;border:1px solid #d4d7cc;border-radius:14px;padding:16px}
+  .admin-app .customer-detail .customer-acceptance-heading h2{font-size:24px}
+}
+
+/* Position session boxes by time so longer appointments consume neighbouring hours. */
+.admin-app .admin-day-timeline{position:relative}
+.admin-app .admin-day-timeline>.date-slot{position:absolute;left:0;right:0;display:flex;flex-direction:column;align-items:center;justify-content:center;min-height:0;margin:0;padding:5px 3px;overflow:hidden}
+.admin-app .admin-day-timeline>.date-slot strong{font-size:12px;white-space:nowrap}
+.admin-app .admin-day-timeline>.date-slot.short-session small:last-child{display:none}
+.admin-app .admin-day-timeline>.date-slot.very-short-session small{display:none}
+.admin-app .admin-day-timeline>.date-slot.very-short-session{padding:2px;line-height:1.2}

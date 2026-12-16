@@ -741,3 +741,50 @@ test('guest package admin booking deducts one credit and edits do not charge twi
   state=await api.adminSnapshot();assert.equal(state.guest_package_requests[0].remaining,5);assert.equal(state.bookings[0].guest_package_request_id,null);
  }finally{globalThis.localStorage=previous;}
 });
+
+test('session resizing trims neighbouring availability, restores freed time and rejects booked conflicts',async()=>{
+ const {resizeSessionDemo}=await import('../src/booking/sessionTimes.js');
+ const date='2030-04-08',at=time=>zurichInstant(date,time);
+ const slots=[['source','10:00','11:00'],['next','11:00','12:00'],['later','12:00','13:00']].map(([id,a,b])=>({id,starts_at:at(a),ends_at:at(b),kind:'personal',capacity:1,is_open:true}));
+ const s={slots,bookings:[],packages:[],guest_package_requests:[]};
+ resizeSessionDemo(s,'source',at('10:00'),at('11:30'),Date.parse(at('09:00')));
+ assert.equal(s.slots.find(x=>x.id==='source').ends_at,at('11:30'));
+ assert.ok(s.slots.some(x=>x.starts_at===at('11:30')&&x.ends_at===at('12:00')));
+ resizeSessionDemo(s,'source',at('10:15'),at('10:45'),Date.parse(at('09:00')));
+ assert.ok(s.slots.some(x=>x.starts_at===at('10:00')&&x.ends_at===at('10:15')));
+ assert.ok(s.slots.some(x=>x.starts_at===at('10:45')&&x.ends_at===at('11:30')));
+ s.bookings.push({slot_id:'later',status:'confirmed'});const snapshot=structuredClone(s);
+ assert.throws(()=>resizeSessionDemo(s,'source',at('10:15'),at('12:30'),Date.parse(at('09:00'))),/overlaps/);
+ assert.deepEqual(s,snapshot);
+ for(const a of s.slots)for(const b of s.slots)if(a.id!==b.id)assert.ok(Date.parse(a.ends_at)<=Date.parse(b.starts_at)||Date.parse(b.ends_at)<=Date.parse(a.starts_at));
+});
+
+test('time change and booking save roll back together if the booking is invalid',async()=>{
+ const previous=globalThis.localStorage,storage=new Map();
+ globalThis.localStorage={getItem:k=>storage.get(k)||null,setItem:(k,v)=>storage.set(k,v)};
+ try{
+  const api=await import('../src/booking/api.js?timed-booking-test');
+  const state=await api.adminSnapshot(),source=state.slots.find(s=>s.kind==='personal'&&s.is_open&&Date.parse(s.starts_at)>Date.now()+86400000);
+  const original=structuredClone(state.slots);
+  await assert.rejects(()=>api.adminSaveBooking({slot_id:source.id,starts_at:source.starts_at,ends_at:new Date(Date.parse(source.starts_at)+30*60000).toISOString(),name:'',format:'person',status:'confirmed'}),/name/);
+  assert.deepEqual((await api.adminSnapshot()).slots,original);
+  const id=await api.adminSaveBooking({slot_id:source.id,starts_at:source.starts_at,ends_at:new Date(Date.parse(source.starts_at)+30*60000).toISOString(),name:'Timed Guest',format:'person',status:'confirmed'});
+  let next=await api.adminSnapshot();assert.equal(next.slots.find(s=>s.id===source.id).ends_at,new Date(Date.parse(source.starts_at)+30*60000).toISOString());
+  const resized=next.slots.find(s=>s.id===source.id);await api.saveSlot({...resized,is_open:false});
+  next=await api.adminSnapshot();assert.equal(next.slots.find(s=>s.id===source.id).ends_at,resized.ends_at);assert.ok(next.bookings.find(b=>b.id===id));
+ }finally{globalThis.localStorage=previous;}
+});
+
+test('cancelling a resized booking restores the initial layout after multiple edits and preserves shared bookings',async()=>{
+ const {resizeSessionDemo,restoreSessionLayoutsDemo}=await import('../src/booking/sessionTimes.js');
+ const at=time=>zurichInstant('2030-04-08',time),testNow=Date.parse(at('09:00'));
+ const slots=[['source','10:00','11:00'],['next','11:00','12:00']].map(([id,a,b])=>({id,starts_at:at(a),ends_at:at(b),kind:'personal',capacity:1,is_open:true}));
+ const s={slots:structuredClone(slots),bookings:[{id:'a',slot_id:'source',status:'confirmed'},{id:'b',slot_id:'source',status:'confirmed'}],packages:[],guest_package_requests:[]};
+ resizeSessionDemo(s,'source',at('10:00'),at('11:30'),testNow);
+ resizeSessionDemo(s,'source',at('10:15'),at('10:45'),testNow);
+ s.bookings[0].status='cancelled';restoreSessionLayoutsDemo(s);
+ assert.equal(s.slots.find(x=>x.id==='source').ends_at,at('10:45'));
+ s.bookings[1].status='cancelled';restoreSessionLayoutsDemo(s);
+ assert.deepEqual(s.slots.sort((a,b)=>a.id.localeCompare(b.id)),slots.sort((a,b)=>a.id.localeCompare(b.id)));
+ assert.equal(s.bookings.length,2);
+});
